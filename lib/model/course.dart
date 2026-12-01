@@ -2,8 +2,7 @@ class Course {
   final String id;
   String _name;
 
-  Course({required this.id, required this._name}) {
-    _name = _name.trim();
+  Course({required this.id, required String name}) : _name = name.trim() {
     if (id.trim() == '') {
       throw Exception('Course ID must not be empty.');
     }

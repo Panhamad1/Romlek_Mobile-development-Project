@@ -1,5 +1,6 @@
 import '../model/assignment.dart';
 import '../model/course.dart';
+import '../model/class_schedule.dart';
 
 enum DeadlineStatus { completed, noDeadline, overdue, dueToday, upcoming }
 
@@ -11,7 +12,8 @@ class AssignmentService {
 
   Assignment addAssignment({
     required String id,
-    required String courseId,
+    String? courseId,
+    String? subjectName,
     required String title,
     String? description,
     DateTime? dueDateTime,
@@ -28,6 +30,7 @@ class AssignmentService {
     final assignment = Assignment(
       id: id,
       courseId: courseId,
+      subjectName: _subjectName(courseId, subjectName),
       title: title.trim(),
       description: description,
       dueDateTime: dueDateTime,
@@ -38,7 +41,8 @@ class AssignmentService {
 
   void updateAssignment(
     String id, {
-    required String courseId,
+    String? courseId,
+    String? subjectName,
     required String title,
     String? description,
     DateTime? dueDateTime,
@@ -46,6 +50,7 @@ class AssignmentService {
     final assignment = _getAssignment(id);
     _validate(courseId, title);
     assignment.courseId = courseId;
+    assignment.subjectName = _subjectName(courseId, subjectName);
     assignment.title = title.trim();
     assignment.description = description;
     assignment.dueDateTime = dueDateTime;
@@ -109,8 +114,47 @@ class AssignmentService {
     throw Exception('Assignment not found.');
   }
 
-  void _validate(String courseId, String title){
+  List<Assignment> getAssignments({
+    ClassSchedule? schedule,
+    bool unorganizedOnly = false,
+  }){
+    if(schedule != null && unorganizedOnly){
+      throw Exception('Choose a timetable or Unorganized Items, not both.');
+    }
+    final result = <Assignment>[];
+    for(final assignment in assignments){
+      if(unorganizedOnly && assignment.courseId != null){
+        continue;
+      }
+      if(schedule != null && !schedule.courseIds.contains(assignment.courseId)){
+        continue;
+      }
+      result.add(assignment);
+    }
+    return result;
+  }
+
+  String? getSubjectName(String id){
+    final assignment = _getAssignment(id);
+    final courseId = assignment.courseId;
+    if(courseId == null){
+      return assignment.subjectName;
+    }
     _validateCourse(courseId);
+    return courses.firstWhere((course) => course.id == courseId).name;
+  }
+
+  String? _subjectName(String? courseId, String? subjectName){
+    if(courseId != null || subjectName == null || subjectName.trim().isEmpty){
+      return null;
+    }
+    return subjectName.trim();
+  }
+
+  void _validate(String? courseId, String title){
+    if(courseId != null){
+      _validateCourse(courseId);
+    }
     if(title.trim().isEmpty){
       throw Exception('Assignment title must not be blank.');
     }

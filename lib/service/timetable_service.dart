@@ -450,11 +450,23 @@ class TimetableService {
   }
 
   List<ClassOccurrence> getClassOccurrences(
-    String scheduleId,
+    String? scheduleId,
     DateTime from,
-    DateTime to,
-  ){
+    DateTime to, {
+    bool unorganizedOnly = false,
+  }){
     _validateRange(from, to);
+    if(unorganizedOnly){
+      if(scheduleId != null){
+        throw Exception('Choose a timetable or Unorganized Items, not both.');
+      }
+      return [];
+    }
+    if(scheduleId == null){
+      final result = _allOccurrences(from, to);
+      result.sort((a, b) => a.start.compareTo(b.start));
+      return result;
+    }
     final schedule = _getSchedule(scheduleId);
     _validateSchedule(schedule);
     final result = <ClassOccurrence>[];

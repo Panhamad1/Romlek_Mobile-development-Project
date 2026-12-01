@@ -1,5 +1,6 @@
 import '../model/assessment.dart';
 import '../model/course.dart';
+import '../model/class_schedule.dart';
 
 class AssessmentService {
   final List<Course> courses;
@@ -9,7 +10,8 @@ class AssessmentService {
 
   Assessment addAssessment({
     required String id,
-    required String courseId,
+    String? courseId,
+    String? subjectName,
     required String title,
     required AssessmentType type,
     required DateTime dateTime,
@@ -28,6 +30,7 @@ class AssessmentService {
     final assessment = Assessment(
       id: id,
       courseId: courseId,
+      subjectName: _subjectName(courseId, subjectName),
       title: title.trim(),
       type: type,
       dateTime: dateTime,
@@ -40,7 +43,8 @@ class AssessmentService {
 
   void updateAssessment(
     String id, {
-    required String courseId,
+    String? courseId,
+    String? subjectName,
     required String title,
     required AssessmentType type,
     required DateTime dateTime,
@@ -50,6 +54,7 @@ class AssessmentService {
     final assessment = _getAssessment(id);
     _validate(courseId, title);
     assessment.courseId = courseId;
+    assessment.subjectName = _subjectName(courseId, subjectName);
     assessment.title = title.trim();
     assessment.type = type;
     assessment.dateTime = dateTime;
@@ -77,12 +82,17 @@ class AssessmentService {
     return result;
   }
 
-  List<Assessment> getAssessmentsInRange(DateTime from, DateTime to){
+  List<Assessment> getAssessmentsInRange(
+    DateTime from,
+    DateTime to, {
+    ClassSchedule? schedule,
+    bool unorganizedOnly = false,
+  }){
     if(to.isBefore(from)){
       throw Exception('Range end must not precede start.');
     }
     final result = <Assessment>[];
-    for(final assessment in assessments){
+    for(final assessment in getAssessments(schedule: schedule, unorganizedOnly: unorganizedOnly)){
       if(!assessment.dateTime.isBefore(from) &&
           assessment.dateTime.isBefore(to)){
         result.add(assessment);
@@ -101,8 +111,47 @@ class AssessmentService {
     throw Exception('Assessment not found.');
   }
 
-  void _validate(String courseId, String title){
+  List<Assessment> getAssessments({
+    ClassSchedule? schedule,
+    bool unorganizedOnly = false,
+  }){
+    if(schedule != null && unorganizedOnly){
+      throw Exception('Choose a timetable or Unorganized Items, not both.');
+    }
+    final result = <Assessment>[];
+    for(final assessment in assessments){
+      if(unorganizedOnly && assessment.courseId != null){
+        continue;
+      }
+      if(schedule != null && !schedule.courseIds.contains(assessment.courseId)){
+        continue;
+      }
+      result.add(assessment);
+    }
+    return result;
+  }
+
+  String? getSubjectName(String id){
+    final assessment = _getAssessment(id);
+    final courseId = assessment.courseId;
+    if(courseId == null){
+      return assessment.subjectName;
+    }
     _validateCourse(courseId);
+    return courses.firstWhere((course) => course.id == courseId).name;
+  }
+
+  String? _subjectName(String? courseId, String? subjectName){
+    if(courseId != null || subjectName == null || subjectName.trim().isEmpty){
+      return null;
+    }
+    return subjectName.trim();
+  }
+
+  void _validate(String? courseId, String title){
+    if(courseId != null){
+      _validateCourse(courseId);
+    }
     if(title.trim().isEmpty){
       throw Exception('Assessment title must not be blank.');
     }

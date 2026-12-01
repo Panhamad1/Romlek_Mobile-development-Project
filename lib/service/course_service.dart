@@ -70,8 +70,7 @@ class CourseService {
     }
 
     owner.sessions.removeWhere((session) => session.courseId == courseId);
-    assignments.removeWhere((assignment) => assignment.courseId == courseId);
-    assessments.removeWhere((assessment) => assessment.courseId == courseId);
+    _detachCourseItems(course);
     owner.courseIds.remove(courseId);
     courses.remove(course);
     return true;
@@ -139,13 +138,29 @@ class CourseService {
       return false;
     }
     final ids = List<String>.from(schedule.courseIds);
-    assignments.removeWhere((assignment) => ids.contains(assignment.courseId));
-    assessments.removeWhere((assessment) => ids.contains(assessment.courseId));
+    for(final courseId in ids){
+      _detachCourseItems(_getCourse(courseId));
+    }
     courses.removeWhere((course) => ids.contains(course.id));
     schedule.sessions.clear();
     schedule.courseIds.clear();
     schedules.remove(schedule);
     return true;
+  }
+
+  void _detachCourseItems(Course course){
+    for(final assignment in assignments){
+      if(assignment.courseId == course.id){
+        assignment.courseId = null;
+        assignment.subjectName = course.name;
+      }
+    }
+    for(final assessment in assessments){
+      if(assessment.courseId == course.id){
+        assessment.courseId = null;
+        assessment.subjectName = course.name;
+      }
+    }
   }
 
   ClassSchedule _getSchedule(String scheduleId){

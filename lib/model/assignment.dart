@@ -2,7 +2,8 @@ enum AssignmentStatus { pending, completed }
 
 class Assignment {
   final String id;
-  String courseId;
+  String? courseId;
+  String? subjectName;
   String title;
   String? description;
   DateTime? dueDateTime;
@@ -11,7 +12,8 @@ class Assignment {
 
   Assignment({
     required this.id,
-    required this.courseId,
+    this.courseId,
+    this.subjectName,
     required this.title,
     this.description,
     this.dueDateTime,

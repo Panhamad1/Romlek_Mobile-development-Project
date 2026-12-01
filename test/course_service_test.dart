@@ -4,9 +4,73 @@ import 'package:romlek/model/assignment.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/model/class_session.dart';
 import 'package:romlek/service/course_service.dart';
+import 'package:romlek/service/assignment_service.dart';
+import 'package:romlek/service/assessment_service.dart';
 
 void main() {
   group('CourseService', () {
+    test('deleting a timetable preserves items from every Course as standalone', () {
+      final date = DateTime(2026, 11, 19, 10);
+      final schedule = ClassSchedule(id: 's1', name: 'Term 1', startDate: date);
+      final courseService = CourseService(
+        schedules: [schedule], courses: [], assignments: [], assessments: [],
+      );
+      final first = courseService.addCourse(id: 'c1', scheduleId: 's1', name: 'Dart');
+      final second = courseService.addCourse(id: 'c2', scheduleId: 's1', name: 'SQL');
+      final assignmentService = AssignmentService(
+        courses: courseService.courses, assignments: courseService.assignments,
+      );
+      final assessmentService = AssessmentService(
+        courses: courseService.courses, assessments: courseService.assessments,
+      );
+      final homework = assignmentService.addAssignment(
+        id: 'a1', title: 'Homework', courseId: first.id,
+        dueDateTime: date, description: 'Practice',
+      );
+      assignmentService.markCompleted(homework.id, date);
+      final quiz = assessmentService.addAssessment(
+        id: 'q1', title: 'Quiz', type: AssessmentType.quiz, dateTime: date,
+        courseId: second.id, notes: 'Bring a pen', preparationNotes: 'Review joins',
+      );
+      final standalone = assignmentService.addAssignment(
+        id: 'a2', title: 'Read', subjectName: 'Personal study',
+      );
+      final standaloneQuiz = assessmentService.addAssessment(
+        id: 'q2', title: 'Practice Quiz', type: AssessmentType.quiz,
+        dateTime: date, subjectName: 'Independent study',
+      );
+      courseService.renameCourse(first.id, 'Flutter');
+      schedule.courseIds.add('missing');
+      expect(() => courseService.deleteSchedule('s1', confirmed: true), throwsException);
+      expect(homework.courseId, first.id);
+      expect(quiz.courseId, second.id);
+      expect(homework.subjectName, isNull);
+      schedule.courseIds.remove('missing');
+      expect(courseService.deleteSchedule('s1', confirmed: false), isFalse);
+      expect(homework.courseId, first.id);
+      expect(quiz.courseId, second.id);
+      expect(courseService.deleteSchedule('s1', confirmed: true), isTrue);
+      expect(courseService.schedules, isEmpty);
+      expect(courseService.courses, isEmpty);
+      expect(homework.courseId, isNull);
+      expect(homework.subjectName, 'Flutter');
+      expect(homework.status, AssignmentStatus.completed);
+      expect(homework.completedAt, date);
+      expect(homework.dueDateTime, date);
+      expect(homework.description, 'Practice');
+      expect(quiz.courseId, isNull);
+      expect(quiz.subjectName, 'SQL');
+      expect(quiz.dateTime, date);
+      expect(quiz.notes, 'Bring a pen');
+      expect(quiz.preparationNotes, 'Review joins');
+      expect(standalone.subjectName, 'Personal study');
+      expect(standaloneQuiz.subjectName, 'Independent study');
+      expect(assignmentService.getAssignments(), [homework, standalone]);
+      expect(assignmentService.getAssignments(unorganizedOnly: true), [homework, standalone]);
+      expect(assessmentService.getAssessments(), [quiz, standaloneQuiz]);
+      expect(assessmentService.getAssessments(unorganizedOnly: true), [quiz, standaloneQuiz]);
+    });
+
     test('course move previews conflicts and requires Save Anyway', () {
       final first = ClassSchedule(
         id: 'schedule-1',
@@ -255,7 +319,7 @@ void main() {
     );
 
     test(
-      'timetable deletion removes all dependents and keeps unrelated data',
+      'timetable deletion preserves academic items and keeps unrelated data',
       () {
         final first = ClassSchedule(
           id: 'schedule-1',
@@ -319,8 +383,14 @@ void main() {
         expect(service.deleteSchedule(first.id, confirmed: true), isTrue);
         expect(service.schedules, [second]);
         expect(service.courses, [other]);
-        expect(service.assignments.single.id, 'a2');
-        expect(service.assessments.single.id, 'q2');
+        expect(service.assignments.length, 2);
+        expect(service.assessments.length, 2);
+        expect(service.assignments.first.courseId, isNull);
+        expect(service.assignments.first.subjectName, course.name);
+        expect(service.assessments.first.courseId, isNull);
+        expect(service.assessments.first.subjectName, course.name);
+        expect(service.assignments.last.courseId, other.id);
+        expect(service.assessments.last.courseId, other.id);
         expect(first.sessions, isEmpty);
         expect(first.courseIds, isEmpty);
         expect(second.courseIds, [other.id]);
@@ -689,7 +759,7 @@ void main() {
     });
 
     test(
-      'confirmed deletion cascades related records and preserves other data',
+      'confirmed Course deletion removes classes but preserves academic items',
       () {
         final first = ClassSchedule(
           id: 'schedule-1',
@@ -784,8 +854,16 @@ void main() {
         expect(service.courses, [otherCourse, otherTimetableCourse]);
         expect(first.courseIds, [otherCourse.id]);
         expect(first.sessions, [otherSession]);
-        expect(service.assignments.single.id, 'assignment-2');
-        expect(service.assessments.single.id, 'assessment-2');
+        expect(service.assignments.length, 2);
+        expect(service.assessments.length, 2);
+        expect(service.assignments.first.id, 'assignment-1');
+        expect(service.assignments.first.courseId, isNull);
+        expect(service.assignments.first.subjectName, course.name);
+        expect(service.assessments.first.id, 'assessment-1');
+        expect(service.assessments.first.courseId, isNull);
+        expect(service.assessments.first.subjectName, course.name);
+        expect(service.assignments.last.courseId, otherCourse.id);
+        expect(service.assessments.last.courseId, otherTimetableCourse.id);
         expect(second.courseIds, [otherTimetableCourse.id]);
         expect(service.schedules, [first, second]);
       },

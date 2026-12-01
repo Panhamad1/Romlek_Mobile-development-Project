@@ -1,12 +1,133 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:romlek/model/assessment.dart';
 import 'package:romlek/model/course.dart';
+import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/service/assessment_service.dart';
 
 void main() {
   final now = DateTime(2026, 11, 19, 10);
 
   group('AssessmentService', () {
+    test('standalone quizzes and exams need no Course or timetable', () {
+      final service = AssessmentService(courses: [], assessments: []);
+      final quiz = service.addAssessment(
+        id: 'q1', title: 'Quiz', type: AssessmentType.quiz, dateTime: now,
+      );
+      final exam = service.addAssessment(
+        id: 'e1', title: 'Exam', type: AssessmentType.exam, dateTime: now,
+        subjectName: 'Mobile Development',
+      );
+      expect(quiz.courseId, isNull);
+      expect(quiz.subjectName, isNull);
+      expect(exam.courseId, isNull);
+      expect(service.getSubjectName(exam.id), 'Mobile Development');
+      expect(service.courses, isEmpty);
+      expect(service.getAssessments(), [quiz, exam]);
+      expect(service.getAssessments(unorganizedOnly: true), [quiz, exam]);
+      expect(
+        () => service.addAssessment(
+          id: 'q2', title: '', type: AssessmentType.quiz, dateTime: now,
+        ),
+        throwsException,
+      );
+      expect(
+        () => service.addAssessment(
+          id: 'q2', title: 'Quiz', type: AssessmentType.quiz, dateTime: now,
+          courseId: '',
+        ),
+        throwsException,
+      );
+      expect(service.assessments, [quiz, exam]);
+    });
+
+    test('assessment linking and unlinking retain its date and preparation', () {
+      final course = Course(id: 'c1', name: 'Mobile Development');
+      final service = AssessmentService(courses: [course], assessments: []);
+      final item = service.addAssessment(
+        id: 'q1', title: 'Quiz', type: AssessmentType.quiz, dateTime: now,
+        subjectName: 'Dart', notes: 'Bring a pen', preparationNotes: 'Review lists',
+      );
+      expect(
+        () => service.updateAssessment(
+          item.id, title: 'Changed', type: AssessmentType.exam, dateTime: now,
+          courseId: 'missing',
+        ),
+        throwsException,
+      );
+      expect(item.courseId, isNull);
+      expect(item.subjectName, 'Dart');
+      expect(item.title, 'Quiz');
+      expect(item.type, AssessmentType.quiz);
+      expect(item.preparationNotes, 'Review lists');
+      service.updateAssessment(
+        item.id, title: item.title, type: item.type, dateTime: item.dateTime,
+        courseId: course.id, subjectName: 'Conflicting label',
+        notes: item.notes, preparationNotes: item.preparationNotes,
+      );
+      expect(item.subjectName, isNull);
+      expect(item.courseId, course.id);
+      expect(service.getSubjectName(item.id), 'Mobile Development');
+      course.rename('Flutter');
+      expect(service.getSubjectName(item.id), 'Flutter');
+      service.updateAssessment(
+        item.id, title: item.title, type: item.type, dateTime: item.dateTime,
+        subjectName: 'Independent study', notes: item.notes,
+        preparationNotes: item.preparationNotes,
+      );
+      expect(item.courseId, isNull);
+      expect(item.subjectName, 'Independent study');
+      expect(item.id, 'q1');
+      expect(item.dateTime, now);
+      expect(item.notes, 'Bring a pen');
+      expect(item.preparationNotes, 'Review lists');
+    });
+
+    test('assessment scopes combine with exact date boundaries', () {
+      final schedule = ClassSchedule(id: 's1', name: 'Term 1', startDate: now);
+      schedule.courseIds.add('c1');
+      final empty = ClassSchedule(id: 's2', name: 'Empty', startDate: now);
+      final service = AssessmentService(
+        courses: [Course(id: 'c1', name: 'Dart'), Course(id: 'c2', name: 'SQL')],
+        assessments: [],
+      );
+      final end = now.add(const Duration(days: 1));
+      final standalone = service.addAssessment(
+        id: 'q1', title: 'Read', type: AssessmentType.quiz, dateTime: now,
+      );
+      final linked = service.addAssessment(
+        id: 'q2', title: 'Dart', type: AssessmentType.quiz, dateTime: now,
+        courseId: 'c1',
+      );
+      final other = service.addAssessment(
+        id: 'q3', title: 'SQL', type: AssessmentType.exam, dateTime: end,
+        courseId: 'c2',
+      );
+      expect(service.getAssessments(), [standalone, linked, other]);
+      expect(service.getAssessments(unorganizedOnly: true), [standalone]);
+      expect(service.getAssessments(schedule: schedule), [linked]);
+      expect(service.getAssessments(schedule: empty), isEmpty);
+      expect(service.getAssessmentsInRange(now, end), [standalone, linked]);
+      expect(service.getAssessmentsInRange(now, end, unorganizedOnly: true), [standalone]);
+      expect(service.getAssessmentsInRange(now, end, schedule: schedule), [linked]);
+      expect(service.getAssessmentsInRange(now, now), isEmpty);
+      expect(
+        () => service.getAssessments(schedule: schedule, unorganizedOnly: true),
+        throwsException,
+      );
+      service.getAssessments().clear();
+      expect(service.assessments.length, 3);
+      service.updateAssessment(
+        standalone.id, title: standalone.title, type: standalone.type,
+        dateTime: standalone.dateTime, courseId: 'c1',
+      );
+      expect(service.getAssessments(unorganizedOnly: true), isEmpty);
+      expect(service.getAssessments(schedule: schedule), [standalone, linked]);
+      schedule.courseIds.remove('c1');
+      empty.courseIds.add('c1');
+      expect(service.getAssessments(schedule: schedule), isEmpty);
+      expect(service.getAssessments(schedule: empty), [standalone, linked]);
+    });
+
     test('adds quizzes and exams including past dates', () {
       final service = AssessmentService(
         courses: [

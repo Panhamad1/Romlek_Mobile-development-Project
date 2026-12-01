@@ -2,7 +2,8 @@ enum AssessmentType { quiz, exam }
 
 class Assessment {
   final String id;
-  String courseId;
+  String? courseId;
+  String? subjectName;
   String title;
   AssessmentType type;
   DateTime dateTime;
@@ -11,7 +12,8 @@ class Assessment {
 
   Assessment({
     required this.id,
-    required this.courseId,
+    this.courseId,
+    this.subjectName,
     required this.title,
     required this.type,
     required this.dateTime,

@@ -9,6 +9,151 @@ void main() {
   final to = DateTime(2026, 12, 1);
 
   group('TimetableService', () {
+    test('class scopes include all timetables but no unorganized classes', () {
+      final first = ClassSchedule(id: 's1', name: 'Term 1', startDate: from);
+      final second = ClassSchedule(id: 's2', name: 'Evening', startDate: from);
+      first.courseIds.add('c1');
+      second.courseIds.add('c2');
+      final service = TimetableService(
+        schedules: [first, second],
+        courses: [Course(id: 'c1', name: 'Dart'), Course(id: 'c2', name: 'SQL')],
+      );
+      expect(service.getClassOccurrences(null, from, to), isEmpty);
+      expect(service.addMakeup(
+        's1',
+        ClassSession(
+          id: 'm1', courseId: 'c1', type: ClassSessionType.makeup,
+          date: DateTime(2026, 11, 22), startMinutes: 480, endMinutes: 600,
+        ),
+        from: from, to: to,
+      ), isTrue);
+      expect(service.addMakeup(
+        's2',
+        ClassSession(
+          id: 'm2', courseId: 'c2', type: ClassSessionType.makeup,
+          date: DateTime(2026, 11, 21), startMinutes: 480, endMinutes: 600,
+        ),
+        from: from, to: to,
+      ), isTrue);
+      final all = service.getClassOccurrences(null, from, to);
+      expect(all.map((item) => item.sessionId).toList(), ['m2', 'm1']);
+      expect(service.getClassOccurrences('s1', from, to).single.sessionId, 'm1');
+      expect(service.getClassOccurrences(null, from, to, unorganizedOnly: true), isEmpty);
+      expect(
+        () => service.getClassOccurrences('s1', from, to, unorganizedOnly: true),
+        throwsException,
+      );
+      expect(() => service.getClassOccurrences('missing', from, to), throwsException);
+      expect(() => service.getClassOccurrences(null, to, from), throwsException);
+      final emptyService = TimetableService(schedules: [], courses: []);
+      expect(emptyService.getClassOccurrences(null, from, to), isEmpty);
+      expect(emptyService.getClassOccurrences(null, from, to, unorganizedOnly: true), isEmpty);
+    });
+
+    test('weekly preparation can be added, edited and cleared after creation', () {
+      final schedule = ClassSchedule(
+        id: 's1',
+        name: 'Term 1',
+        startDate: from,
+        endDate: to,
+      );
+      schedule.courseIds.add('c1');
+      final service = TimetableService(
+        schedules: [schedule],
+        courses: [Course(id: 'c1', name: 'Mobile Development')],
+      );
+      final proposed = ClassSession(
+        id: 'w1',
+        courseId: 'c1',
+        type: ClassSessionType.weekly,
+        weekday: DateTime.monday,
+        startMinutes: 480,
+        endMinutes: 600,
+        room: 'Room A',
+      );
+
+      expect(service.addSession('s1', proposed, from: from, to: to), isTrue);
+      final saved = schedule.sessions.single;
+      expect(saved.preparationNotes, isNull);
+      expect(service.getClassOccurrences('s1', from, to).first.preparationNotes, isNull);
+
+      proposed.preparationNotes = 'Review Dart lists';
+      expect(saved.preparationNotes, isNull);
+      expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
+      expect(saved.preparationNotes, 'Review Dart lists');
+      expect(
+        service.getClassOccurrences('s1', from, to).first.preparationNotes,
+        'Review Dart lists',
+      );
+
+      proposed.preparationNotes = 'Practice list exercises';
+      expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
+      expect(saved.preparationNotes, 'Practice list exercises');
+
+      proposed.preparationNotes = null;
+      expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
+      expect(saved.preparationNotes, isNull);
+      expect(service.getClassOccurrences('s1', from, to).first.preparationNotes, isNull);
+      expect(schedule.sessions.single, same(saved));
+      expect(saved.courseId, 'c1');
+      expect(saved.weekday, DateTime.monday);
+      expect(saved.startMinutes, 480);
+      expect(saved.endMinutes, 600);
+      expect(saved.room, 'Room A');
+    });
+
+    test('makeup preparation can be added, edited and cleared after creation', () {
+      final schedule = ClassSchedule(
+        id: 's1',
+        name: 'Term 1',
+        startDate: from,
+        endDate: to,
+      );
+      schedule.courseIds.add('c1');
+      final service = TimetableService(
+        schedules: [schedule],
+        courses: [Course(id: 'c1', name: 'Mobile Development')],
+      );
+      final proposed = ClassSession(
+        id: 'm1',
+        courseId: 'c1',
+        type: ClassSessionType.makeup,
+        date: DateTime(2026, 11, 21),
+        startMinutes: 600,
+        endMinutes: 660,
+        room: 'Room B',
+      );
+
+      expect(service.addMakeup('s1', proposed, from: from, to: to), isTrue);
+      final saved = schedule.sessions.single;
+      expect(saved.preparationNotes, isNull);
+      expect(service.getClassOccurrences('s1', from, to).single.preparationNotes, isNull);
+
+      proposed.preparationNotes = 'Review widgets';
+      expect(saved.preparationNotes, isNull);
+      expect(service.updateMakeup('s1', proposed, from: from, to: to), isTrue);
+      expect(saved.preparationNotes, 'Review widgets');
+      expect(
+        service.getClassOccurrences('s1', from, to).single.preparationNotes,
+        'Review widgets',
+      );
+
+      proposed.preparationNotes = 'Practice widget exercises';
+      expect(service.updateMakeup('s1', proposed, from: from, to: to), isTrue);
+      expect(saved.preparationNotes, 'Practice widget exercises');
+
+      proposed.preparationNotes = null;
+      expect(service.updateMakeup('s1', proposed, from: from, to: to), isTrue);
+      expect(saved.preparationNotes, isNull);
+      expect(service.getClassOccurrences('s1', from, to).single.preparationNotes, isNull);
+      expect(schedule.sessions.single, same(saved));
+      expect(saved.courseId, 'c1');
+      expect(saved.date, DateTime(2026, 11, 21));
+      expect(saved.startMinutes, 600);
+      expect(saved.endMinutes, 660);
+      expect(saved.room, 'Room B');
+    });
+
     test('extending an ended weekly class rechecks newly active conflicts', () {
       final first = ClassSchedule(
         id: 's1',

@@ -1,12 +1,106 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:romlek/model/assignment.dart';
 import 'package:romlek/model/course.dart';
+import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/service/assignment_service.dart';
 
 void main() {
   final now = DateTime(2026, 11, 19, 10);
 
   group('AssignmentService', () {
+    test('standalone assignments need no Course or timetable', () {
+      final service = AssignmentService(courses: [], assignments: []);
+      final first = service.addAssignment(id: 'a1', title: 'Read chapter 1');
+      final second = service.addAssignment(
+        id: 'a2', title: 'Practice Dart', subjectName: 'Mobile Development',
+      );
+      expect(first.courseId, isNull);
+      expect(first.subjectName, isNull);
+      expect(first.status, AssignmentStatus.pending);
+      expect(first.dueDateTime, isNull);
+      expect(service.getSubjectName('a2'), 'Mobile Development');
+      expect(second.courseId, isNull);
+      expect(service.courses, isEmpty);
+      expect(service.getAssignments(), [first, second]);
+      expect(service.getAssignments(unorganizedOnly: true), [first, second]);
+      expect(() => service.addAssignment(id: 'a3', title: ''), throwsException);
+      expect(
+        () => service.addAssignment(id: 'a3', title: 'Read', courseId: ''),
+        throwsException,
+      );
+      expect(service.assignments, [first, second]);
+    });
+
+    test('linking and unlinking preserve assignment identity and completion', () {
+      final course = Course(id: 'c1', name: 'Mobile Development');
+      final service = AssignmentService(courses: [course], assignments: []);
+      final item = service.addAssignment(
+        id: 'a1', title: 'Homework', subjectName: 'Dart', dueDateTime: now,
+      );
+      service.markCompleted(item.id, now);
+      expect(
+        () => service.updateAssignment(
+          item.id, title: 'Changed', courseId: 'missing', subjectName: 'Other',
+        ),
+        throwsException,
+      );
+      expect(item.courseId, isNull);
+      expect(item.title, 'Homework');
+      expect(item.subjectName, 'Dart');
+      expect(item.dueDateTime, now);
+      service.updateAssignment(
+        item.id, title: item.title, courseId: course.id,
+        subjectName: 'Conflicting label', dueDateTime: item.dueDateTime,
+      );
+      expect(item.courseId, course.id);
+      expect(item.subjectName, isNull);
+      expect(service.getSubjectName(item.id), 'Mobile Development');
+      course.rename('Flutter');
+      expect(service.getSubjectName(item.id), 'Flutter');
+      service.updateAssignment(
+        item.id, title: item.title, subjectName: 'Independent work',
+        dueDateTime: item.dueDateTime,
+      );
+      expect(item.courseId, isNull);
+      expect(item.subjectName, 'Independent work');
+      expect(item.id, 'a1');
+      expect(item.status, AssignmentStatus.completed);
+      expect(item.completedAt, now);
+      expect(item.dueDateTime, now);
+      service.updateAssignment(item.id, title: item.title);
+      expect(item.subjectName, isNull);
+    });
+
+    test('assignment scopes separate standalone and timetable items', () {
+      final schedule = ClassSchedule(id: 's1', name: 'Term 1', startDate: now);
+      schedule.courseIds.add('c1');
+      final empty = ClassSchedule(id: 's2', name: 'Empty', startDate: now);
+      final service = AssignmentService(
+        courses: [Course(id: 'c1', name: 'Dart'), Course(id: 'c2', name: 'SQL')],
+        assignments: [],
+      );
+      final standalone = service.addAssignment(id: 'a1', title: 'Read');
+      final linked = service.addAssignment(id: 'a2', title: 'Code', courseId: 'c1');
+      final other = service.addAssignment(id: 'a3', title: 'SQL', courseId: 'c2');
+      expect(service.getAssignments(), [standalone, linked, other]);
+      expect(service.getAssignments(unorganizedOnly: true), [standalone]);
+      expect(service.getAssignments(schedule: schedule), [linked]);
+      expect(service.getAssignments(schedule: empty), isEmpty);
+      expect(
+        () => service.getAssignments(schedule: schedule, unorganizedOnly: true),
+        throwsException,
+      );
+      service.getAssignments().clear();
+      expect(service.assignments.length, 3);
+      service.updateAssignment(standalone.id, title: standalone.title, courseId: 'c1');
+      expect(service.getAssignments(unorganizedOnly: true), isEmpty);
+      expect(service.getAssignments(schedule: schedule), [standalone, linked]);
+      schedule.courseIds.remove('c1');
+      empty.courseIds.add('c1');
+      expect(service.getAssignments(schedule: schedule), isEmpty);
+      expect(service.getAssignments(schedule: empty), [standalone, linked]);
+    });
+
     test('adds pending assignments with optional or past deadlines', () {
       final service = AssignmentService(
         courses: [
