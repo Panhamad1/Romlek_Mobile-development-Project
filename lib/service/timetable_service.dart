@@ -1,1 +1,1 @@
-export 'timetable_domain.dart' show TimetableService, ClassOccurrence;
+export '../model/class_schedule.dart' show TimetableService, ClassOccurrence;

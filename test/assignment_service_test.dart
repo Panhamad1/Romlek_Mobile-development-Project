@@ -3,7 +3,6 @@ import 'package:romlek/model/assignment.dart';
 import 'package:romlek/model/course.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/service/assignment_service.dart';
-import 'package:romlek/service/course_service.dart';
 
 void main() {
   final now = DateTime(2026, 11, 19, 10);

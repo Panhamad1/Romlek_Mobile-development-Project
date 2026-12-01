@@ -1,14 +1,79 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/model/class_session.dart';
-import 'package:romlek/service/course_service.dart';
-import 'package:romlek/service/timetable_service.dart';
 
 void main() {
   final from = DateTime(2026, 11, 19);
   final to = DateTime(2026, 12, 1);
 
   group('TimetableService', () {
+    test('copy creates an independent proposal and Cancel preserves stored data', () {
+      final service = TimetableService(schedules: [], courses: []);
+      final schedule = service.addSchedule(id: 's1', name: 'Term 1', startDate: from);
+      final courses = CourseService(
+        schedules: service.schedules, courses: service.courses,
+        assignments: [], assessments: [],
+      );
+      courses.addCourse(id: 'c1', scheduleId: 's1', name: 'Dart');
+      service.addSession('s1', ClassSession(
+        id: 'w1', courseId: 'c1', type: ClassSessionType.weekly,
+        weekday: DateTime.monday, startMinutes: 480, endMinutes: 600,
+        room: 'Room A', preparationNotes: 'Review lists',
+        recurrenceEndDate: to,
+      ), from: from, to: to);
+      final day = DateTime(2026, 11, 23);
+      service.markUnavailable('s1', 'w1', day, reason: 'Lecturer unavailable');
+      final original = schedule.sessions.single;
+      final proposed = original.copy();
+      proposed.room = 'Room B';
+      proposed.preparationNotes = 'Practice lists';
+      proposed.unavailableDates.clear();
+      expect(original.room, 'Room A');
+      expect(original.unavailableDates[day], 'Lecturer unavailable');
+      expect(service.updateWeeklySession('s1', proposed,
+        from: from, to: to, confirmed: false), isFalse);
+      expect(schedule.sessions.single.room, 'Room A');
+      expect(schedule.sessions.single.preparationNotes, 'Review lists');
+      expect(schedule.sessions.single.recurrenceEndDate, to);
+      expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
+      expect(schedule.sessions.single.room, 'Room B');
+      expect(schedule.sessions.single.preparationNotes, 'Practice lists');
+      expect(schedule.sessions.single.unavailableDates[day], 'Lecturer unavailable');
+      expect(service.getClassOccurrences('s1', from, to).single.start,
+        DateTime(2026, 11, 30, 8));
+    });
+
+    test('Calendar class query includes labels while active query stays unchanged', () {
+      final service = TimetableService(schedules: [], courses: []);
+      service.addSchedule(id: 's1', name: 'Term 1', startDate: from);
+      final courses = CourseService(
+        schedules: service.schedules, courses: service.courses,
+        assignments: [], assessments: [],
+      );
+      courses.addCourse(id: 'c1', scheduleId: 's1', name: 'Dart');
+      service.addSession('s1', ClassSession(
+        id: 'w1', courseId: 'c1', type: ClassSessionType.weekly,
+        weekday: DateTime.monday, startMinutes: 480, endMinutes: 600,
+      ), from: from, to: to);
+      service.markUnavailable('s1', 'w1', DateTime(2026, 11, 23), reason: 'Holiday');
+      final calendar = service.getCalendarClassOccurrences(null, from, to);
+      expect(calendar.length, 2);
+      expect(calendar.first.start, DateTime(2026, 11, 23, 8));
+      expect(calendar.first.isUnavailable, isTrue);
+      expect(calendar.first.unavailableReason, 'Holiday');
+      expect(calendar.last.isUnavailable, isFalse);
+      expect(calendar.last.unavailableReason, isNull);
+      final active = service.getClassOccurrences('s1', from, to);
+      expect(active.length, 1);
+      expect(active.single.isUnavailable, isFalse);
+      expect(service.findConflicts(from, to), isEmpty);
+      expect(service.getCalendarClassOccurrences('s1', from, from), isEmpty);
+      expect(service.getCalendarClassOccurrences(null, from, to, unorganizedOnly: true), isEmpty);
+      expect(() => service.getCalendarClassOccurrences('missing', from, to), throwsException);
+      expect(() => service.getCalendarClassOccurrences(null, to, from), throwsException);
+      expect(() => service.getCalendarClassOccurrences('s1', from, to, unorganizedOnly: true), throwsException);
+    });
+
     test('class scopes include all timetables but no unorganized classes', () {
       final first = ClassSchedule(id: 's1', name: 'Term 1', startDate: from);
       final second = ClassSchedule(id: 's2', name: 'Evening', startDate: from);

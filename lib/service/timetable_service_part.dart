@@ -1,4 +1,4 @@
-part of 'timetable_domain.dart';
+part of '../model/class_schedule.dart';
 
 class ClassOccurrence {
   final String scheduleId;
@@ -9,6 +9,8 @@ class ClassOccurrence {
   final DateTime end;
   final String? room;
   final String? preparationNotes;
+  final bool isUnavailable;
+  final String? unavailableReason;
 
   ClassOccurrence({
     required this.scheduleId,
@@ -19,6 +21,8 @@ class ClassOccurrence {
     required this.end,
     this.room,
     this.preparationNotes,
+    this.isUnavailable = false,
+    this.unavailableReason,
   });
 }
 
@@ -158,7 +162,7 @@ class TimetableService {
     if(!confirmed || (warnings.isNotEmpty && !saveAnyway)){
       return false;
     }
-    _getSchedule(scheduleId)._sessions.add(_copySession(session));
+    _getSchedule(scheduleId)._sessions.add(session.copy());
     return true;
   }
 
@@ -194,7 +198,7 @@ class TimetableService {
     if(current.type != proposed.type){
       throw Exception('Session type cannot change.');
     }
-    final candidate = _copySession(proposed);
+    final candidate = proposed.copy();
     candidate.unavailableDates.clear();
     candidate.unavailableDates.addAll(current.unavailableDates);
     final mismatched = _mismatchedDates(candidate);
@@ -232,11 +236,11 @@ class TimetableService {
     return _updateSession(
       scheduleId,
       proposed,
-      from,
-      to,
-      confirmed,
-      saveAnyway,
-      clearUnavailableDates,
+      from: from,
+      to: to,
+      confirmed: confirmed,
+      saveAnyway: saveAnyway,
+      clearUnavailableDates: clearUnavailableDates,
     );
   }
 
@@ -254,23 +258,22 @@ class TimetableService {
     return _updateSession(
       scheduleId,
       proposed,
-      from,
-      to,
-      confirmed,
-      saveAnyway,
-      false,
+      from: from,
+      to: to,
+      confirmed: confirmed,
+      saveAnyway: saveAnyway,
     );
   }
 
   bool _updateSession(
     String scheduleId,
-    ClassSession proposed,
-    DateTime from,
-    DateTime to,
-    bool confirmed,
-    bool saveAnyway,
-    bool clearUnavailableDates,
-  ){
+    ClassSession proposed, {
+    required DateTime from,
+    required DateTime to,
+    required bool confirmed,
+    required bool saveAnyway,
+    bool clearUnavailableDates = false,
+  }){
     final warnings = previewUpdateSession(
       scheduleId,
       proposed,
@@ -278,7 +281,7 @@ class TimetableService {
       to: to,
     );
     final current = _getSession(_getSchedule(scheduleId), proposed.id);
-    final candidate = _copySession(proposed);
+    final candidate = proposed.copy();
     candidate.unavailableDates.clear();
     candidate.unavailableDates.addAll(current.unavailableDates);
     final mismatched = _mismatchedDates(candidate);
@@ -330,7 +333,7 @@ class TimetableService {
     if(!_isUnavailable(current, date)){
       throw Exception('This class date is not unavailable.');
     }
-    final candidate = _copySession(current);
+    final candidate = current.copy();
     candidate.unavailableDates.removeWhere(
       (key, reason) => _date(key) == _date(date),
     );
@@ -393,7 +396,7 @@ class TimetableService {
     if(session.type != ClassSessionType.weekly){
       throw Exception('Only a weekly session can be ended.');
     }
-    final candidate = _copySession(session);
+    final candidate = session.copy();
     candidate.recurrenceEndDate = _date(endDate);
     _validateSession(schedule, candidate, replacingId: session.id);
     DateTime from = _date(endDate);
@@ -423,7 +426,7 @@ class TimetableService {
     if(session.type != ClassSessionType.weekly){
       throw Exception('Only a weekly session can be ended.');
     }
-    final candidate = _copySession(session);
+    final candidate = session.copy();
     candidate.recurrenceEndDate = _date(endDate);
     _validateSession(schedule, candidate, replacingId: session.id);
     if(!confirmed || (warnings.isNotEmpty && !saveAnyway)){
@@ -473,6 +476,52 @@ class TimetableService {
       result.addAll(_occurrences(schedule, session, from, to));
     }
     result.sort((a, b) => a.start.compareTo(b.start));
+    return result;
+  }
+
+  List<ClassOccurrence> getCalendarClassOccurrences(
+    String? scheduleId,
+    DateTime from,
+    DateTime to, {
+    bool unorganizedOnly = false,
+  }){
+    final result = getClassOccurrences(
+      scheduleId, from, to, unorganizedOnly: unorganizedOnly,
+    );
+    if(unorganizedOnly || !from.isBefore(to)){
+      return result;
+    }
+    for(final schedule in schedules){
+      if(scheduleId != null && schedule.id != scheduleId){
+        continue;
+      }
+      for(final session in schedule._sessions){
+        if(session.type != ClassSessionType.weekly){
+          continue;
+        }
+        for(final entry in session.unavailableDates.entries){
+          final day = _date(entry.key);
+          final stopDate = session.recurrenceEndDate;
+          if(day.weekday != session.weekday || !_insideSchedule(schedule, day)){
+            continue;
+          }
+          if(stopDate != null && !day.isBefore(_date(stopDate))){
+            continue;
+          }
+          _addOccurrence(
+            result, schedule, session, day, from, to,
+            isUnavailable: true, unavailableReason: entry.value,
+          );
+        }
+      }
+    }
+    result.sort((a, b){
+      final order = a.start.compareTo(b.start);
+      if(order != 0){
+        return order;
+      }
+      return a.sessionId.compareTo(b.sessionId);
+    });
     return result;
   }
 
@@ -635,8 +684,10 @@ class TimetableService {
     ClassSession session,
     DateTime day,
     DateTime from,
-    DateTime to,
-  ){
+    DateTime to, {
+    bool isUnavailable = false,
+    String? unavailableReason,
+  }){
     final start = DateTime(
       day.year,
       day.month,
@@ -662,6 +713,8 @@ class TimetableService {
           end: end,
           room: session.room,
           preparationNotes: session.preparationNotes,
+          isUnavailable: isUnavailable,
+          unavailableReason: unavailableReason,
         ),
       );
     }
@@ -824,22 +877,3 @@ class TimetableService {
 DateTime _date(DateTime value){
   return DateTime(value.year, value.month, value.day);
 }
-
-ClassSession _copySession(ClassSession session){
-    final copy = ClassSession(
-      id: session.id,
-      courseId: session.courseId,
-      type: session.type,
-      weekday: session.weekday,
-      date: session.date == null ? null : _date(session.date!),
-      startMinutes: session.startMinutes,
-      endMinutes: session.endMinutes,
-      room: session.room,
-      preparationNotes: session.preparationNotes,
-      recurrenceEndDate: session.recurrenceEndDate == null
-          ? null
-          : _date(session.recurrenceEndDate!),
-    );
-    copy.unavailableDates.addAll(session.unavailableDates);
-    return copy;
-  }

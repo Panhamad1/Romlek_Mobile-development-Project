@@ -1,1 +1,1 @@
-export 'timetable_domain.dart' show CourseService;
+export '../model/class_schedule.dart' show CourseService;

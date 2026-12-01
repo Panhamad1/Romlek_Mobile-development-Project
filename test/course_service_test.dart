@@ -3,8 +3,6 @@ import 'package:romlek/model/assessment.dart';
 import 'package:romlek/model/assignment.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/model/class_session.dart';
-import 'package:romlek/service/course_service.dart';
-import 'package:romlek/service/timetable_service.dart';
 import 'package:romlek/service/assignment_service.dart';
 import 'package:romlek/service/assessment_service.dart';
 

@@ -1,4 +1,4 @@
-part of 'timetable_domain.dart';
+part of '../model/class_schedule.dart';
 
 class CourseService {
   final List<ClassSchedule> schedules;

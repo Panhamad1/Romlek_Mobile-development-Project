@@ -25,4 +25,27 @@ class ClassSession {
     this.preparationNotes,
     this.recurrenceEndDate,
   });
+
+  ClassSession copy(){
+    final makeupDate = date;
+    final stopDate = recurrenceEndDate;
+    final result = ClassSession(
+      id: id,
+      courseId: courseId,
+      type: type,
+      weekday: weekday,
+      date: makeupDate == null
+          ? null
+          : DateTime(makeupDate.year, makeupDate.month, makeupDate.day),
+      startMinutes: startMinutes,
+      endMinutes: endMinutes,
+      room: room,
+      preparationNotes: preparationNotes,
+      recurrenceEndDate: stopDate == null
+          ? null
+          : DateTime(stopDate.year, stopDate.month, stopDate.day),
+    );
+    result.unavailableDates.addAll(unavailableDates);
+    return result;
+  }
 }
