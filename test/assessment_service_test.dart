@@ -3,6 +3,7 @@ import 'package:romlek/model/assessment.dart';
 import 'package:romlek/model/course.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/service/assessment_service.dart';
+import 'package:romlek/service/course_service.dart';
 
 void main() {
   final now = DateTime(2026, 11, 19, 10);
@@ -84,12 +85,21 @@ void main() {
 
     test('assessment scopes combine with exact date boundaries', () {
       final schedule = ClassSchedule(id: 's1', name: 'Term 1', startDate: now);
-      schedule.courseIds.add('c1');
+
       final empty = ClassSchedule(id: 's2', name: 'Empty', startDate: now);
       final service = AssessmentService(
         courses: [Course(id: 'c1', name: 'Dart'), Course(id: 'c2', name: 'SQL')],
         assessments: [],
       );
+      final otherSchedule = ClassSchedule(id: 's3', name: 'Other', startDate: now);
+      service.courses.clear();
+      final courseService = CourseService(
+        schedules: [schedule, empty, otherSchedule], courses: service.courses,
+        assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: schedule.id, name: 'Dart');
+      courseService.addCourse(id: 'c2', scheduleId: otherSchedule.id, name: 'SQL');
+
       final end = now.add(const Duration(days: 1));
       final standalone = service.addAssessment(
         id: 'q1', title: 'Read', type: AssessmentType.quiz, dateTime: now,
@@ -122,8 +132,7 @@ void main() {
       );
       expect(service.getAssessments(unorganizedOnly: true), isEmpty);
       expect(service.getAssessments(schedule: schedule), [standalone, linked]);
-      schedule.courseIds.remove('c1');
-      empty.courseIds.add('c1');
+      expect(courseService.moveCourse('c1', empty.id, from: now, to: now.add(const Duration(days: 1))), isTrue);
       expect(service.getAssessments(schedule: schedule), isEmpty);
       expect(service.getAssessments(schedule: empty), [standalone, linked]);
     });

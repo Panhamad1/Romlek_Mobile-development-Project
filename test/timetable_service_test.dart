@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/model/class_session.dart';
-import 'package:romlek/model/course.dart';
+import 'package:romlek/service/course_service.dart';
 import 'package:romlek/service/timetable_service.dart';
 
 void main() {
@@ -12,12 +12,17 @@ void main() {
     test('class scopes include all timetables but no unorganized classes', () {
       final first = ClassSchedule(id: 's1', name: 'Term 1', startDate: from);
       final second = ClassSchedule(id: 's2', name: 'Evening', startDate: from);
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [Course(id: 'c1', name: 'Dart'), Course(id: 'c2', name: 'SQL')],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Dart');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'SQL');
+
       expect(service.getClassOccurrences(null, from, to), isEmpty);
       expect(service.addMakeup(
         's1',
@@ -57,11 +62,16 @@ void main() {
         startDate: from,
         endDate: to,
       );
-      schedule.courseIds.add('c1');
+
       final service = TimetableService(
         schedules: [schedule],
-        courses: [Course(id: 'c1', name: 'Mobile Development')],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: schedule.id, name: 'Mobile Development');
+
       final proposed = ClassSession(
         id: 'w1',
         courseId: 'c1',
@@ -73,14 +83,14 @@ void main() {
       );
 
       expect(service.addSession('s1', proposed, from: from, to: to), isTrue);
-      final saved = schedule.sessions.single;
-      expect(saved.preparationNotes, isNull);
+
+      expect(schedule.sessions.single.preparationNotes, isNull);
       expect(service.getClassOccurrences('s1', from, to).first.preparationNotes, isNull);
 
       proposed.preparationNotes = 'Review Dart lists';
-      expect(saved.preparationNotes, isNull);
+      expect(schedule.sessions.single.preparationNotes, isNull);
       expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
-      expect(saved.preparationNotes, 'Review Dart lists');
+      expect(schedule.sessions.single.preparationNotes, 'Review Dart lists');
       expect(
         service.getClassOccurrences('s1', from, to).first.preparationNotes,
         'Review Dart lists',
@@ -88,18 +98,18 @@ void main() {
 
       proposed.preparationNotes = 'Practice list exercises';
       expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
-      expect(saved.preparationNotes, 'Practice list exercises');
+      expect(schedule.sessions.single.preparationNotes, 'Practice list exercises');
 
       proposed.preparationNotes = null;
       expect(service.updateWeeklySession('s1', proposed, from: from, to: to), isTrue);
-      expect(saved.preparationNotes, isNull);
+      expect(schedule.sessions.single.preparationNotes, isNull);
       expect(service.getClassOccurrences('s1', from, to).first.preparationNotes, isNull);
-      expect(schedule.sessions.single, same(saved));
-      expect(saved.courseId, 'c1');
-      expect(saved.weekday, DateTime.monday);
-      expect(saved.startMinutes, 480);
-      expect(saved.endMinutes, 600);
-      expect(saved.room, 'Room A');
+      expect(schedule.sessions.single.id, proposed.id);
+      expect(schedule.sessions.single.courseId, 'c1');
+      expect(schedule.sessions.single.weekday, DateTime.monday);
+      expect(schedule.sessions.single.startMinutes, 480);
+      expect(schedule.sessions.single.endMinutes, 600);
+      expect(schedule.sessions.single.room, 'Room A');
     });
 
     test('makeup preparation can be added, edited and cleared after creation', () {
@@ -109,11 +119,16 @@ void main() {
         startDate: from,
         endDate: to,
       );
-      schedule.courseIds.add('c1');
+
       final service = TimetableService(
         schedules: [schedule],
-        courses: [Course(id: 'c1', name: 'Mobile Development')],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: schedule.id, name: 'Mobile Development');
+
       final proposed = ClassSession(
         id: 'm1',
         courseId: 'c1',
@@ -125,14 +140,14 @@ void main() {
       );
 
       expect(service.addMakeup('s1', proposed, from: from, to: to), isTrue);
-      final saved = schedule.sessions.single;
-      expect(saved.preparationNotes, isNull);
+
+      expect(schedule.sessions.single.preparationNotes, isNull);
       expect(service.getClassOccurrences('s1', from, to).single.preparationNotes, isNull);
 
       proposed.preparationNotes = 'Review widgets';
-      expect(saved.preparationNotes, isNull);
+      expect(schedule.sessions.single.preparationNotes, isNull);
       expect(service.updateMakeup('s1', proposed, from: from, to: to), isTrue);
-      expect(saved.preparationNotes, 'Review widgets');
+      expect(schedule.sessions.single.preparationNotes, 'Review widgets');
       expect(
         service.getClassOccurrences('s1', from, to).single.preparationNotes,
         'Review widgets',
@@ -140,18 +155,18 @@ void main() {
 
       proposed.preparationNotes = 'Practice widget exercises';
       expect(service.updateMakeup('s1', proposed, from: from, to: to), isTrue);
-      expect(saved.preparationNotes, 'Practice widget exercises');
+      expect(schedule.sessions.single.preparationNotes, 'Practice widget exercises');
 
       proposed.preparationNotes = null;
       expect(service.updateMakeup('s1', proposed, from: from, to: to), isTrue);
-      expect(saved.preparationNotes, isNull);
+      expect(schedule.sessions.single.preparationNotes, isNull);
       expect(service.getClassOccurrences('s1', from, to).single.preparationNotes, isNull);
-      expect(schedule.sessions.single, same(saved));
-      expect(saved.courseId, 'c1');
-      expect(saved.date, DateTime(2026, 11, 21));
-      expect(saved.startMinutes, 600);
-      expect(saved.endMinutes, 660);
-      expect(saved.room, 'Room B');
+      expect(schedule.sessions.single.id, proposed.id);
+      expect(schedule.sessions.single.courseId, 'c1');
+      expect(schedule.sessions.single.date, DateTime(2026, 11, 21));
+      expect(schedule.sessions.single.startMinutes, 600);
+      expect(schedule.sessions.single.endMinutes, 660);
+      expect(schedule.sessions.single.room, 'Room B');
     });
 
     test('extending an ended weekly class rechecks newly active conflicts', () {
@@ -167,15 +182,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       service.addSession(
         's1',
@@ -243,15 +259,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       first.endDate = DateTime(2026, 11, 20);
       service.addMakeup(
@@ -335,15 +352,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       final proposed = ClassSession(
         id: 'w1',
@@ -402,15 +420,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       final schedule = service.addSchedule(
         id: 's3',
@@ -460,15 +479,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         final session = ClassSession(
           id: 'w1',
@@ -522,15 +542,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       for (final session in [
         ClassSession(
@@ -695,15 +716,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         service.addSession(
           's1',
@@ -756,7 +778,8 @@ void main() {
           ),
           throwsException,
         );
-        second.courseIds.add('c1');
+        expect(() => second.courseIds.add('c1'), throwsUnsupportedError);
+        service.schedules.add(first);
         expect(
           () => service.addSession(
             's1',
@@ -795,15 +818,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         first.endDate = DateTime(2026, 11, 23);
         service.addSession(
@@ -860,15 +884,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         service.addSession(
           's1',
@@ -996,15 +1021,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       final missingDate = ClassSession(
         id: 'm1',
@@ -1069,15 +1095,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       first.endDate = DateTime(2026, 11, 20);
       final session = ClassSession(
@@ -1166,15 +1193,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       service.addSession(
         's1',
@@ -1243,15 +1271,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         service.addSession(
           's1',
@@ -1318,15 +1347,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       service.addSession(
         's1',
@@ -1393,15 +1423,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         service.addSession(
           's1',
@@ -1454,15 +1485,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       service.addSession(
         's1',
@@ -1479,7 +1511,7 @@ void main() {
         from: from,
         to: to,
       );
-      final current = first.sessions.single;
+
       final day = DateTime(2026, 11, 23);
       service.markUnavailable('s1', 'w1', day, reason: 'Unavailable');
       final changed = ClassSession(
@@ -1507,8 +1539,8 @@ void main() {
         ),
         isFalse,
       );
-      expect(current.weekday, DateTime.monday);
-      expect(current.unavailableDates.containsKey(day), isTrue);
+      expect(first.sessions.single.weekday, DateTime.monday);
+      expect(first.sessions.single.unavailableDates.containsKey(day), isTrue);
       expect(
         service.updateWeeklySession(
           's1',
@@ -1520,10 +1552,10 @@ void main() {
         ),
         isTrue,
       );
-      expect(first.sessions.single, same(current));
-      expect(current.id, 'w1');
-      expect(current.room, 'Room B');
-      expect(current.unavailableDates, isEmpty);
+      expect(first.sessions.single.id, changed.id);
+      expect(first.sessions.single.id, 'w1');
+      expect(first.sessions.single.room, 'Room B');
+      expect(first.sessions.single.unavailableDates, isEmpty);
       expect(
         service.getClassOccurrences('s1', from, to).single.start,
         DateTime(2026, 11, 24, 10),
@@ -1543,15 +1575,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       service.addSession(
         's1',
@@ -1695,15 +1728,16 @@ void main() {
           startDate: first.startDate,
           endDate: first.endDate,
         );
-        first.courseIds.add('c1');
-        second.courseIds.add('c2');
+
         final service = TimetableService(
           schedules: [first, second],
-          courses: [
-            Course(id: 'c1', name: 'Mobile Development'),
-            Course(id: 'c2', name: 'Database Systems'),
-          ],
+          courses: [],
         );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
         service.addSession(
           's1',
@@ -1774,15 +1808,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       service.addSession(
         's1',
@@ -1841,15 +1876,16 @@ void main() {
         startDate: first.startDate,
         endDate: first.endDate,
       );
-      first.courseIds.add('c1');
-      second.courseIds.add('c2');
+
       final service = TimetableService(
         schedules: [first, second],
-        courses: [
-          Course(id: 'c1', name: 'Mobile Development'),
-          Course(id: 'c2', name: 'Database Systems'),
-        ],
+        courses: [],
       );
+      final courseService = CourseService(
+        schedules: service.schedules, courses: service.courses, assignments: [], assessments: [],
+      );
+      courseService.addCourse(id: 'c1', scheduleId: first.id, name: 'Mobile Development');
+      courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       expect(
         service.updateSchedule(

@@ -4,11 +4,46 @@ import 'package:romlek/model/assignment.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/model/class_session.dart';
 import 'package:romlek/service/course_service.dart';
+import 'package:romlek/service/timetable_service.dart';
 import 'package:romlek/service/assignment_service.dart';
 import 'package:romlek/service/assessment_service.dart';
 
 void main() {
   group('CourseService', () {
+    test('names are unique per timetable and moves reject destination duplicates', () {
+      final from = DateTime(2026, 11, 1);
+      final to = DateTime(2026, 12, 1);
+      final first = ClassSchedule(id: 's1', name: 'Term 1', startDate: from);
+      final second = ClassSchedule(id: 's2', name: 'Term 2', startDate: from);
+      final service = CourseService(schedules: [first, second], courses: [], assignments: [], assessments: []);
+      final math = service.addCourse(id: 'c1', scheduleId: 's1', name: 'Mathematics');
+      final otherMath = service.addCourse(id: 'c2', scheduleId: 's2', name: ' mathematics ');
+      expect(service.courses.length, 2);
+      expect(() => service.addCourse(id: 'c3', scheduleId: 's1', name: ' MATHEMATICS '), throwsException);
+      service.renameCourse(math.id, ' MATHEMATICS ');
+      expect(math.name, 'MATHEMATICS');
+      final timetable = TimetableService(schedules: service.schedules, courses: service.courses);
+      timetable.addSession('s1', ClassSession(id: 'w1', courseId: math.id,
+        type: ClassSessionType.weekly, weekday: DateTime.monday, startMinutes: 480, endMinutes: 600),
+        from: from, to: to);
+      final assignment = Assignment(id: 'a1', title: 'Homework', courseId: math.id);
+      service.assignments.add(assignment);
+      expect(() => service.previewMoveCourse(math.id, 's2', from: from, to: to), throwsException);
+      expect(() => service.moveCourse(math.id, 's2', from: from, to: to, saveAnyway: true), throwsException);
+      expect(first.courseIds, [math.id]);
+      expect(second.courseIds, [otherMath.id]);
+      expect(first.sessions.single.id, 'w1');
+      expect(second.sessions, isEmpty);
+      expect(assignment.courseId, math.id);
+      service.renameCourse(otherMath.id, 'Physics');
+      expect(service.moveCourse(math.id, 's2', from: from, to: to), isTrue);
+      expect(first.courseIds, isEmpty);
+      expect(second.courseIds, [otherMath.id, math.id]);
+      expect(() => service.renameCourse(math.id, ' physics '), throwsException);
+      expect(math.name, 'MATHEMATICS');
+      expect(service.moveCourse(math.id, 's2', from: from, to: to), isTrue);
+    });
+
     test('deleting a timetable preserves items from every Course as standalone', () {
       final date = DateTime(2026, 11, 19, 10);
       final schedule = ClassSchedule(id: 's1', name: 'Term 1', startDate: date);
@@ -40,12 +75,12 @@ void main() {
         dateTime: date, subjectName: 'Independent study',
       );
       courseService.renameCourse(first.id, 'Flutter');
-      schedule.courseIds.add('missing');
-      expect(() => courseService.deleteSchedule('s1', confirmed: true), throwsException);
+      expect(() => schedule.courseIds.add('missing'), throwsUnsupportedError);
+      expect(() => courseService.deleteSchedule('missing', confirmed: true), throwsException);
       expect(homework.courseId, first.id);
       expect(quiz.courseId, second.id);
       expect(homework.subjectName, isNull);
-      schedule.courseIds.remove('missing');
+
       expect(courseService.deleteSchedule('s1', confirmed: false), isFalse);
       expect(homework.courseId, first.id);
       expect(quiz.courseId, second.id);
@@ -88,6 +123,7 @@ void main() {
         assignments: [],
         assessments: [],
       );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
       final course = service.addCourse(
         id: 'course-1',
@@ -109,17 +145,15 @@ void main() {
         startMinutes: 480,
         endMinutes: 600,
       );
-      first.sessions.add(makeup);
-      second.sessions.add(
-        ClassSession(
+      timetableService.addSession(first.id, makeup, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
+      timetableService.addSession(second.id, ClassSession(
           id: 'w1',
           courseId: other.id,
           type: ClassSessionType.weekly,
           weekday: DateTime.monday,
           startMinutes: 480,
           endMinutes: 600,
-        ),
-      );
+        ), from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
       final from = DateTime(2026, 11, 19);
       final to = DateTime(2026, 12, 1);
       final warnings = service.previewMoveCourse(
@@ -133,7 +167,7 @@ void main() {
         service.moveCourse(course.id, second.id, from: from, to: to),
         isFalse,
       );
-      expect(first.sessions, [makeup]);
+      expect(first.sessions.map((session) => session.id).toList(), [makeup.id]);
       expect(
         service.moveCourse(
           course.id,
@@ -145,7 +179,7 @@ void main() {
         isTrue,
       );
       expect(second.courseIds, [other.id, course.id]);
-      expect(second.sessions.last, same(makeup));
+      expect(second.sessions.last.id, makeup.id);
     });
 
     test(
@@ -167,6 +201,7 @@ void main() {
           assignments: [],
           assessments: [],
         );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
         final course = service.addCourse(
           id: 'course-1',
@@ -191,7 +226,8 @@ void main() {
           startMinutes: 600,
           endMinutes: 660,
         );
-        first.sessions.addAll([weekly, makeup]);
+        timetableService.addSession(first.id, weekly, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
+        timetableService.addSession(first.id, makeup, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
         final assignment = Assignment(
           id: 'a1',
           courseId: course.id,
@@ -230,8 +266,8 @@ void main() {
         expect(first.courseIds, isEmpty);
         expect(first.sessions, isEmpty);
         expect(second.courseIds, [course.id]);
-        expect(second.sessions, [weekly, makeup]);
-        expect(second.sessions.first, same(weekly));
+        expect(second.sessions.map((session) => session.id).toList(), [weekly.id, makeup.id]);
+        expect(second.sessions.first.id, weekly.id);
         expect(weekly.preparationNotes, 'Review lists');
         expect(service.assignments.single, same(assignment));
         expect(service.assessments.single, same(assessment));
@@ -263,6 +299,7 @@ void main() {
           assignments: [],
           assessments: [],
         );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
         final course = service.addCourse(
           id: 'course-1',
@@ -277,7 +314,7 @@ void main() {
           startMinutes: 600,
           endMinutes: 660,
         );
-        first.sessions.add(session);
+        timetableService.addSession(first.id, session, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
         final from = DateTime(2026, 11, 19);
         final to = DateTime(2027, 1, 10);
         expect(
@@ -300,7 +337,7 @@ void main() {
           () => service.moveCourse(course.id, second.id, from: to, to: from),
           throwsException,
         );
-        expect(first.sessions, [session]);
+        expect(first.sessions.map((session) => session.id).toList(), [session.id]);
         expect(first.courseIds, [course.id]);
         expect(second.courseIds, isEmpty);
         expect(
@@ -313,7 +350,7 @@ void main() {
           ),
           isTrue,
         );
-        expect(second.sessions, [session]);
+        expect(second.sessions.map((session) => session.id).toList(), [session.id]);
         expect(second.sessions.single.date, DateTime(2026, 11, 21));
       },
     );
@@ -337,6 +374,7 @@ void main() {
           assignments: [],
           assessments: [],
         );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
         final course = service.addCourse(
           id: 'course-1',
@@ -348,16 +386,14 @@ void main() {
           scheduleId: second.id,
           name: 'Database Systems',
         );
-        first.sessions.add(
-          ClassSession(
+        timetableService.addSession(first.id, ClassSession(
             id: 'w1',
             courseId: course.id,
             type: ClassSessionType.weekly,
             weekday: DateTime.monday,
             startMinutes: 480,
             endMinutes: 600,
-          ),
-        );
+          ), from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
         service.assignments.addAll([
           Assignment(id: 'a1', courseId: course.id, title: 'Flutter Homework'),
           Assignment(id: 'a2', courseId: other.id, title: 'SQL Homework'),
@@ -414,40 +450,40 @@ void main() {
         assignments: [],
         assessments: [],
       );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
       final course = service.addCourse(
         id: 'course-1',
         scheduleId: first.id,
         name: 'Mobile Development',
       );
-      first.courseIds.add('missing');
+      expect(() => first.courseIds.add('missing'), throwsUnsupportedError);
+      service.schedules.add(first);
       expect(
         () => service.deleteSchedule(first.id, confirmed: true),
         throwsException,
       );
       expect(service.courses, [course]);
-      expect(service.schedules, [first, second]);
-      expect(first.courseIds, [course.id, 'missing']);
+      expect(service.schedules, [first, second, first]);
+      expect(first.courseIds, [course.id]);
       expect(
         () => service.deleteSchedule('missing', confirmed: true),
         throwsException,
       );
-      first.courseIds.remove('missing');
-      first.sessions.add(
-        ClassSession(
+
+      expect(() => timetableService.addSession(first.id, ClassSession(
           id: 'bad',
           courseId: 'missing',
           type: ClassSessionType.weekly,
           weekday: DateTime.monday,
           startMinutes: 480,
           endMinutes: 600,
-        ),
-      );
+        ), from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true), throwsException);
       expect(
         () => service.deleteSchedule(first.id, confirmed: true),
         throwsException,
       );
-      expect(first.sessions.length, 1);
+      expect(first.sessions, isEmpty);
       expect(service.courses, [course]);
     });
 
@@ -526,7 +562,7 @@ void main() {
       expect(second.courseIds, isEmpty);
     });
 
-    test('rejects duplicate IDs and global names ignoring case', () {
+    test('rejects duplicate IDs and names in one timetable ignoring case', () {
       final first = ClassSchedule(
         id: 'schedule-1',
         name: 'Term 1',
@@ -561,7 +597,7 @@ void main() {
       expect(
         () => service.addCourse(
           id: 'course-2',
-          scheduleId: second.id,
+          scheduleId: first.id,
           name: 'mobile DEVELOPMENT',
         ),
         throwsException,
@@ -590,7 +626,8 @@ void main() {
         assessments: [],
       );
 
-      second.courseIds.add('course-1');
+      final existing = service.addCourse(id: 'course-1', scheduleId: second.id, name: 'Database Systems');
+      service.courses.remove(existing);
 
       expect(
         () => service.addCourse(
@@ -667,7 +704,7 @@ void main() {
       );
       service.addCourse(
         id: 'course-2',
-        scheduleId: second.id,
+        scheduleId: first.id,
         name: 'Database Systems',
       );
 
@@ -682,7 +719,7 @@ void main() {
         throwsException,
       );
       expect(course.name, 'Mobile Development');
-      expect(first.courseIds, [course.id]);
+      expect(first.courseIds, [course.id, 'course-2']);
     });
 
     test(
@@ -744,18 +781,14 @@ void main() {
         assessments: [],
       );
 
-      first.courseIds.add('missing');
+      final course = service.addCourse(id: 'course-1', scheduleId: first.id, name: 'Mobile Development');
+      service.courses.remove(course);
       expect(() => service.getCoursesForSchedule(first.id), throwsException);
-      first.courseIds.clear();
-      final course = service.addCourse(
-        id: 'course-1',
-        scheduleId: first.id,
-        name: 'Mobile Development',
-      );
-      first.courseIds.add(course.id);
+      service.courses.add(course);
+      service.schedules.add(first);
+      expect(() => service.getCoursesForSchedule(first.id), throwsException);
+      expect(first.courseIds, [course.id]);
 
-      expect(() => service.getCoursesForSchedule(first.id), throwsException);
-      expect(first.courseIds, [course.id, course.id]);
     });
 
     test(
@@ -777,6 +810,7 @@ void main() {
           assignments: [],
           assessments: [],
         );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
         final course = service.addCourse(
           id: 'course-1',
@@ -819,7 +853,9 @@ void main() {
           startMinutes: 480,
           endMinutes: 600,
         );
-        first.sessions.addAll([weekly, makeup, otherSession]);
+        timetableService.addSession(first.id, weekly, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
+        timetableService.addSession(first.id, makeup, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
+        timetableService.addSession(first.id, otherSession, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true);
         service.assignments.addAll([
           Assignment(
             id: 'assignment-1',
@@ -853,7 +889,7 @@ void main() {
 
         expect(service.courses, [otherCourse, otherTimetableCourse]);
         expect(first.courseIds, [otherCourse.id]);
-        expect(first.sessions, [otherSession]);
+        expect(first.sessions.map((session) => session.id).toList(), [otherSession.id]);
         expect(service.assignments.length, 2);
         expect(service.assessments.length, 2);
         expect(service.assignments.first.id, 'assignment-1');
@@ -962,7 +998,8 @@ void main() {
           scheduleId: first.id,
           name: 'Mobile Development',
         );
-        second.courseIds.add(course.id);
+        expect(() => second.courseIds.add(course.id), throwsUnsupportedError);
+        service.schedules.add(first);
         final assignment = Assignment(
           id: 'assignment-1',
           courseId: course.id,
@@ -981,7 +1018,7 @@ void main() {
         expect(course.name, 'Mobile Development');
         expect(service.courses, [course]);
         expect(first.courseIds, [course.id]);
-        expect(second.courseIds, [course.id]);
+        expect(second.courseIds, isEmpty);
         expect(service.assignments, [assignment]);
       },
     );
@@ -1005,6 +1042,7 @@ void main() {
           assignments: [],
           assessments: [],
         );
+      final timetableService = TimetableService(schedules: service.schedules, courses: service.courses);
 
         final course = service.addCourse(
           id: 'course-1',
@@ -1019,7 +1057,8 @@ void main() {
           startMinutes: 480,
           endMinutes: 600,
         );
-        second.sessions.add(session);
+        expect(() => timetableService.addSession(second.id, session, from: DateTime(2026, 11, 1), to: DateTime(2027, 2, 1), saveAnyway: true), throwsException);
+        service.schedules.add(first);
 
         expect(
           () => service.deleteCourse(course.id, confirmed: true),
@@ -1027,7 +1066,7 @@ void main() {
         );
         expect(service.courses, [course]);
         expect(first.courseIds, [course.id]);
-        expect(second.sessions, [session]);
+        expect(second.sessions, isEmpty);
       },
     );
   });
