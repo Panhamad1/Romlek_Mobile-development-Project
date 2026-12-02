@@ -36,7 +36,7 @@ class TimetableService {
     return schedule;
   }
 
-  List<String> previewUpdateSchedule(
+  bool updateSchedule(
     String id, {
     required String name,
     required DateTime startDate,
@@ -53,49 +53,13 @@ class TimetableService {
       endDate: endDate == null ? null : _logic.dateOnly(endDate),
       schoolName: schoolName,
     );
-    return _logic.previewScheduleUpdate(current, proposed, from, to);
-  }
+    _logic.ensureNoScheduleConflicts(current, proposed, from, to);
 
-  bool updateSchedule(
-    String id, {
-    required String name,
-    required DateTime startDate,
-    required DateTime from,
-    required DateTime to,
-    DateTime? endDate,
-    String? schoolName,
-    bool confirmed = true,
-    bool saveAnyway = false,
-  }) {
-    final warnings = previewUpdateSchedule(
-      id,
-      name: name,
-      startDate: startDate,
-      from: from,
-      to: to,
-      endDate: endDate,
-      schoolName: schoolName,
-    );
-    if (!confirmed || (warnings.isNotEmpty && !saveAnyway)) {
-      return false;
-    }
-    final schedule = _logic.getSchedule(id);
-    schedule.name = name.trim();
-    schedule.startDate = _logic.dateOnly(startDate);
-    schedule.endDate = endDate == null ? null : _logic.dateOnly(endDate);
-    schedule.schoolName = schoolName;
+    current.name = name.trim();
+    current.startDate = _logic.dateOnly(startDate);
+    current.endDate = endDate == null ? null : _logic.dateOnly(endDate);
+    current.schoolName = schoolName;
     return true;
-  }
-
-  List<String> previewAddSession(
-    String scheduleId,
-    ClassSession session, {
-    required DateTime from,
-    required DateTime to,
-  }) {
-    final schedule = _logic.getSchedule(scheduleId);
-    _logic.validateSession(schedule, session);
-    return _logic.previewConflicts(schedule, session, from, to);
   }
 
   bool addSession(
@@ -103,16 +67,29 @@ class TimetableService {
     ClassSession session, {
     required DateTime from,
     required DateTime to,
-    bool confirmed = true,
-    bool saveAnyway = false,
   }) {
-    final warnings = previewAddSession(scheduleId, session, from: from, to: to);
-    if (!confirmed || (warnings.isNotEmpty && !saveAnyway)) {
-      return false;
-    }
     final schedule = _logic.getSchedule(scheduleId);
+    _logic.validateSession(schedule, session);
+    final warnings = _logic.findSessionWarnings(schedule, session, from, to);
+    if (warnings.isNotEmpty) {
+      throw Exception(warnings.first);
+    }
     schedule.addSession(session.copy());
     return true;
+  }
+
+  List<String> previewAddMakeup(
+    String scheduleId,
+    ClassSession session, {
+    required DateTime from,
+    required DateTime to,
+  }) {
+    if (session.type != ClassSessionType.makeup) {
+      throw Exception('A makeup session is required.');
+    }
+    final schedule = _logic.getSchedule(scheduleId);
+    _logic.validateSession(schedule, session);
+    return _logic.findSessionWarnings(schedule, session, from, to);
   }
 
   bool addMakeup(
@@ -123,24 +100,62 @@ class TimetableService {
     bool confirmed = true,
     bool saveAnyway = false,
   }) {
-    if (session.type != ClassSessionType.makeup) {
-      throw Exception('A makeup session is required.');
-    }
-    return addSession(
+    final warnings = previewAddMakeup(
       scheduleId,
       session,
       from: from,
       to: to,
-      confirmed: confirmed,
-      saveAnyway: saveAnyway,
     );
+    if (!confirmed || (warnings.isNotEmpty && !saveAnyway)) {
+      return false;
+    }
+    final schedule = _logic.getSchedule(scheduleId);
+    schedule.addSession(session.copy());
+    return true;
   }
 
-  List<String> previewUpdateSession(
+  bool updateWeeklySession(
     String scheduleId,
     ClassSession proposed, {
     required DateTime from,
     required DateTime to,
+    bool clearUnavailableDates = false,
+  }) {
+    if (proposed.type != ClassSessionType.weekly) {
+      throw Exception('A weekly session is required.');
+    }
+    return _updateSession(
+      scheduleId,
+      proposed,
+      from: from,
+      to: to,
+      clearUnavailableDates: clearUnavailableDates,
+    );
+  }
+
+  bool updateMakeup(
+    String scheduleId,
+    ClassSession proposed, {
+    required DateTime from,
+    required DateTime to,
+  }) {
+    if (proposed.type != ClassSessionType.makeup) {
+      throw Exception('A makeup session is required.');
+    }
+    return _updateSession(
+      scheduleId,
+      proposed,
+      from: from,
+      to: to,
+    );
+  }
+
+  bool _updateSession(
+    String scheduleId,
+    ClassSession proposed, {
+    required DateTime from,
+    required DateTime to,
+    bool clearUnavailableDates = false,
   }) {
     final schedule = _logic.getSchedule(scheduleId);
     final current = _logic.getSession(schedule, proposed.id);
@@ -151,99 +166,26 @@ class TimetableService {
     candidate.unavailableDates.clear();
     candidate.unavailableDates.addAll(current.unavailableDates);
     final mismatched = _logic.mismatchedDates(candidate);
+    if (mismatched.isNotEmpty && !clearUnavailableDates) {
+      throw Exception(
+        'Unavailable dates no longer match the weekday. Confirm clearing them first.',
+      );
+    }
     for (final date in mismatched) {
       candidate.unavailableDates.remove(date);
     }
     _logic.validateSession(schedule, candidate, replacingId: current.id);
-    final warnings = _logic.previewConflicts(
+    final warnings = _logic.findSessionWarnings(
       schedule,
       candidate,
       from,
       to,
       excludingId: current.id,
     );
-    if (mismatched.isNotEmpty) {
-      warnings.add(
-        'Unavailable dates no longer match the weekday. Explicit confirmation is required before clearing them.',
-      );
+    if (warnings.isNotEmpty) {
+      throw Exception(warnings.first);
     }
-    return warnings;
-  }
 
-  bool updateWeeklySession(
-    String scheduleId,
-    ClassSession proposed, {
-    required DateTime from,
-    required DateTime to,
-    bool clearUnavailableDates = false,
-    bool confirmed = true,
-    bool saveAnyway = false,
-  }) {
-    if (proposed.type != ClassSessionType.weekly) {
-      throw Exception('A weekly session is required.');
-    }
-    return _updateSession(
-      scheduleId,
-      proposed,
-      from: from,
-      to: to,
-      confirmed: confirmed,
-      saveAnyway: saveAnyway,
-      clearUnavailableDates: clearUnavailableDates,
-    );
-  }
-
-  bool updateMakeup(
-    String scheduleId,
-    ClassSession proposed, {
-    required DateTime from,
-    required DateTime to,
-    bool confirmed = true,
-    bool saveAnyway = false,
-  }) {
-    if (proposed.type != ClassSessionType.makeup) {
-      throw Exception('A makeup session is required.');
-    }
-    return _updateSession(
-      scheduleId,
-      proposed,
-      from: from,
-      to: to,
-      confirmed: confirmed,
-      saveAnyway: saveAnyway,
-    );
-  }
-
-  bool _updateSession(
-    String scheduleId,
-    ClassSession proposed, {
-    required DateTime from,
-    required DateTime to,
-    required bool confirmed,
-    required bool saveAnyway,
-    bool clearUnavailableDates = false,
-  }) {
-    final warnings = previewUpdateSession(
-      scheduleId,
-      proposed,
-      from: from,
-      to: to,
-    );
-    final schedule = _logic.getSchedule(scheduleId);
-    final current = _logic.getSession(schedule, proposed.id);
-    final candidate = proposed.copy();
-    candidate.unavailableDates.clear();
-    candidate.unavailableDates.addAll(current.unavailableDates);
-    final mismatched = _logic.mismatchedDates(candidate);
-    if (!confirmed || (mismatched.isNotEmpty && !clearUnavailableDates)) {
-      return false;
-    }
-    for (final date in mismatched) {
-      candidate.unavailableDates.remove(date);
-    }
-    if (warnings.isNotEmpty && !saveAnyway) {
-      return false;
-    }
     current.courseId = candidate.courseId;
     current.weekday = candidate.weekday;
     current.date =
@@ -287,7 +229,7 @@ class TimetableService {
     session.unavailableDates[_logic.dateOnly(date)] = reason;
   }
 
-  List<String> previewRestoreUnavailable(
+  bool restoreUnavailable(
     String scheduleId,
     String sessionId,
     DateTime date,
@@ -302,28 +244,17 @@ class TimetableService {
     _logic.removeUnavailableDate(candidate, date);
     _logic.validateSession(schedule, candidate, replacingId: current.id);
     final day = _logic.dateOnly(date);
-    return _logic.previewConflicts(
+    final warnings = _logic.findSessionWarnings(
       schedule,
       candidate,
       day,
       DateTime(day.year, day.month, day.day + 1),
       excludingId: current.id,
     );
-  }
-
-  bool restoreUnavailable(
-    String scheduleId,
-    String sessionId,
-    DateTime date, {
-    bool confirmed = true,
-    bool saveAnyway = false,
-  }) {
-    final warnings = previewRestoreUnavailable(scheduleId, sessionId, date);
-    if (!confirmed || (warnings.isNotEmpty && !saveAnyway)) {
-      return false;
+    if (warnings.isNotEmpty) {
+      throw Exception(warnings.first);
     }
-    final session = _logic.getSession(_logic.getSchedule(scheduleId), sessionId);
-    _logic.removeUnavailableDate(session, date);
+    _logic.removeUnavailableDate(current, date);
     return true;
   }
 
@@ -347,7 +278,7 @@ class TimetableService {
     return result;
   }
 
-  List<String> previewEndWeeklySession(
+  bool endWeeklySession(
     String scheduleId,
     String sessionId,
     DateTime endDate,
@@ -365,33 +296,15 @@ class TimetableService {
         _logic.dateOnly(session.recurrenceEndDate!).isBefore(from)) {
       from = _logic.dateOnly(session.recurrenceEndDate!);
     }
-    return _logic.previewConflicts(
+    final warnings = _logic.findSessionWarnings(
       schedule,
       candidate,
       from,
       _logic.dateOnly(endDate),
       excludingId: session.id,
     );
-  }
-
-  bool endWeeklySession(
-    String scheduleId,
-    String sessionId,
-    DateTime endDate, {
-    bool confirmed = true,
-    bool saveAnyway = false,
-  }) {
-    final warnings = previewEndWeeklySession(scheduleId, sessionId, endDate);
-    final schedule = _logic.getSchedule(scheduleId);
-    final session = _logic.getSession(schedule, sessionId);
-    if (session.type != ClassSessionType.weekly) {
-      throw Exception('Only a weekly session can be ended.');
-    }
-    final candidate = session.copy();
-    candidate.recurrenceEndDate = _logic.dateOnly(endDate);
-    _logic.validateSession(schedule, candidate, replacingId: session.id);
-    if (!confirmed || (warnings.isNotEmpty && !saveAnyway)) {
-      return false;
+    if (warnings.isNotEmpty) {
+      throw Exception(warnings.first);
     }
     session.recurrenceEndDate = _logic.dateOnly(endDate);
     return true;
@@ -463,12 +376,12 @@ class TimetableService {
     return conflicts;
   }
 
-  List<String> previewCourseMove(
+  void checkCourseMoveConflicts(
     String courseId,
     String targetId,
     DateTime from,
     DateTime to,
   ) {
-    return _logic.previewCourseMove(courseId, targetId, from, to);
+    _logic.ensureNoCourseMoveConflicts(courseId, targetId, from, to);
   }
 }

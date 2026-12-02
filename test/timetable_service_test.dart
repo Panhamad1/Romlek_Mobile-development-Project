@@ -32,8 +32,6 @@ void main() {
       proposed.unavailableDates.clear();
       expect(original.room, 'Room A');
       expect(original.unavailableDates[day], 'Lecturer unavailable');
-      expect(service.updateWeeklySession('s1', proposed,
-        from: from, to: to, confirmed: false), isFalse);
       expect(schedule.sessions.single.room, 'Room A');
       expect(schedule.sessions.single.preparationNotes, 'Review lists');
       expect(schedule.sessions.single.recurrenceEndDate, to);
@@ -293,24 +291,11 @@ void main() {
       );
       expect(service.findConflicts(from, to), isEmpty);
       expect(
-        service.previewEndWeeklySession('s1', 'w1', DateTime(2026, 11, 30)),
-        isNotEmpty,
-      );
-      expect(
-        service.endWeeklySession('s1', 'w1', DateTime(2026, 11, 30)),
-        isFalse,
+        () => service.endWeeklySession('s1', 'w1', DateTime(2026, 11, 30)),
+        throwsException,
       );
       expect(first.sessions.single.recurrenceEndDate, DateTime(2026, 11, 23));
-      expect(
-        service.endWeeklySession(
-          's1',
-          'w1',
-          DateTime(2026, 11, 30),
-          saveAnyway: true,
-        ),
-        isTrue,
-      );
-      expect(service.findConflicts(from, to).length, 1);
+      expect(service.findConflicts(from, to), isEmpty);
     });
 
     test('changing dates rechecks conflicts when an out-of-range makeup becomes active', () {
@@ -369,7 +354,7 @@ void main() {
       );
       expect(service.findConflicts(from, to), isEmpty);
       expect(
-        service.previewUpdateSchedule(
+        () => service.updateSchedule(
           's1',
           name: 'Term 1',
           startDate: from,
@@ -377,33 +362,10 @@ void main() {
           from: from,
           to: to,
         ),
-        isNotEmpty,
-      );
-      expect(
-        service.updateSchedule(
-          's1',
-          name: 'Term 1',
-          startDate: from,
-          endDate: to,
-          from: from,
-          to: to,
-        ),
-        isFalse,
+        throwsException,
       );
       expect(first.endDate, DateTime(2026, 11, 20));
-      expect(
-        service.updateSchedule(
-          's1',
-          name: 'Term 1',
-          startDate: from,
-          endDate: to,
-          from: from,
-          to: to,
-          saveAnyway: true,
-        ),
-        isTrue,
-      );
-      expect(service.findConflicts(from, to).length, 1);
+      expect(service.findConflicts(from, to), isEmpty);
     });
 
     test('saving revalidates even after an earlier clean preview', () {
@@ -440,10 +402,6 @@ void main() {
         room: 'Room A',
         preparationNotes: 'Review notes',
       );
-      expect(
-        service.previewAddSession('s1', proposed, from: from, to: to),
-        isEmpty,
-      );
       service.addSession(
         's2',
         ClassSession(
@@ -459,19 +417,11 @@ void main() {
         from: from,
         to: to,
       );
-      expect(service.addSession('s1', proposed, from: from, to: to), isFalse);
-      expect(first.sessions, isEmpty);
       expect(
-        service.addSession(
-          's1',
-          proposed,
-          from: from,
-          to: to,
-          saveAnyway: true,
-        ),
-        isTrue,
+        () => service.addSession('s1', proposed, from: from, to: to),
+        throwsException,
       );
-      expect(service.findConflicts(from, to).length, 2);
+      expect(first.sessions, isEmpty);
     });
 
     test('creates empty timetables and validates dates, names and IDs', () {
@@ -566,21 +516,6 @@ void main() {
           endMinutes: 600,
           room: 'Room A',
           preparationNotes: 'Review notes',
-        );
-        expect(
-          service.previewAddSession('s1', session, from: from, to: to),
-          isEmpty,
-        );
-        expect(first.sessions, isEmpty);
-        expect(
-          service.addSession(
-            's1',
-            session,
-            from: from,
-            to: to,
-            confirmed: false,
-          ),
-          isFalse,
         );
         expect(first.sessions, isEmpty);
         expect(service.addSession('s1', session, from: from, to: to), isTrue);
@@ -748,7 +683,7 @@ void main() {
         throwsException,
       );
       expect(
-        () => service.previewAddSession(
+        () => service.addSession(
           'missing',
           ClassSession(
             id: 'w1',
@@ -1003,21 +938,6 @@ void main() {
           endMinutes: 720,
         );
         changed.preparationNotes = 'Practice widgets';
-        expect(
-          service.previewUpdateSession('s1', changed, from: from, to: to),
-          isEmpty,
-        );
-        expect(
-          service.updateMakeup(
-            's1',
-            changed,
-            from: from,
-            to: to,
-            confirmed: false,
-          ),
-          isFalse,
-        );
-        expect(first.sessions.last.date, DateTime(2026, 11, 21));
         expect(service.updateMakeup('s1', changed, from: from, to: to), isTrue);
         expect(first.sessions.last.id, 'm1');
         expect(first.sessions.last.preparationNotes, 'Practice widgets');
@@ -1183,7 +1103,7 @@ void main() {
         endMinutes: 660,
       );
       expect(
-        service.previewAddSession('s1', session, from: from, to: to),
+        service.previewAddMakeup('s1', session, from: from, to: to),
         isNotEmpty,
       );
       expect(service.addMakeup('s1', session, from: from, to: to), isFalse);
@@ -1209,7 +1129,7 @@ void main() {
         'm1',
       );
       expect(
-        service.previewUpdateSchedule(
+        () => service.updateSchedule(
           's1',
           from: from,
           to: to,
@@ -1217,34 +1137,9 @@ void main() {
           startDate: from,
           endDate: from,
         ),
-        isNotEmpty,
-      );
-      expect(
-        service.updateSchedule(
-          's1',
-          from: from,
-          to: to,
-          name: 'Term 1',
-          startDate: from,
-          endDate: from,
-        ),
-        isFalse,
+        throwsException,
       );
       expect(first.endDate, to);
-      expect(
-        service.updateSchedule(
-          's1',
-          from: from,
-          to: to,
-          name: 'Term 1',
-          startDate: from,
-          endDate: from,
-          saveAnyway: true,
-        ),
-        isTrue,
-      );
-      expect(first.sessions.single.id, 'm1');
-      expect(service.getClassOccurrences('s1', from, to), isEmpty);
     });
 
     test('unavailable dates retain reasons and notes, omit active class, and can restore', () {
@@ -1293,11 +1188,6 @@ void main() {
         day: 'Lecturer unavailable',
       });
       expect(first.sessions.single.preparationNotes, 'Review notes');
-      expect(
-        service.restoreUnavailable('s1', 'w1', day, confirmed: false),
-        isFalse,
-      );
-      expect(service.previewRestoreUnavailable('s1', 'w1', day), isEmpty);
       expect(service.restoreUnavailable('s1', 'w1', day), isTrue);
       expect(service.getClassOccurrences('s1', from, to).length, 2);
       expect(service.getUnavailableDates('s1', 'w1', from, to), isEmpty);
@@ -1375,29 +1265,11 @@ void main() {
           preparationNotes: 'Review notes',
         );
         expect(
-          service.previewAddSession('s2', conflicting, from: from, to: to),
-          isNotEmpty,
-        );
-        expect(
-          service.addSession('s2', conflicting, from: from, to: to),
-          isFalse,
+          () => service.addSession('s2', conflicting, from: from, to: to),
+          throwsException,
         );
         expect(second.sessions, isEmpty);
-        expect(
-          service.addSession(
-            's2',
-            conflicting,
-            from: from,
-            to: to,
-            saveAnyway: true,
-          ),
-          isTrue,
-        );
-        final pairs = service.findConflicts(from, to);
-        expect(pairs.length, 2);
-        expect(pairs.first.map((item) => item.sessionId).toSet(), {'w1', 'w2'});
         expect(service.getClassOccurrences('s1', from, to).length, 2);
-        expect(service.getClassOccurrences('s2', from, to).length, 2);
       },
     );
 
@@ -1528,14 +1400,12 @@ void main() {
         );
         expect(service.addSession('s2', other, from: from, to: to), isTrue);
         expect(service.findConflicts(from, to), isEmpty);
-        expect(service.previewRestoreUnavailable('s1', 'w1', day), isNotEmpty);
-        expect(service.restoreUnavailable('s1', 'w1', day), isFalse);
-        expect(first.sessions.single.unavailableDates.containsKey(day), isTrue);
         expect(
-          service.restoreUnavailable('s1', 'w1', day, saveAnyway: true),
-          isTrue,
+          () => service.restoreUnavailable('s1', 'w1', day),
+          throwsException,
         );
-        expect(service.findConflicts(from, to).length, 1);
+        expect(first.sessions.single.unavailableDates.containsKey(day), isTrue);
+        expect(service.findConflicts(from, to), isEmpty);
       },
     );
 
@@ -1593,18 +1463,8 @@ void main() {
       );
       changed.room = 'Room B';
       expect(
-        service.previewUpdateSession('s1', changed, from: from, to: to),
-        isNotEmpty,
-      );
-      expect(
-        service.updateWeeklySession(
-          's1',
-          changed,
-          from: from,
-          to: to,
-          saveAnyway: true,
-        ),
-        isFalse,
+        () => service.updateWeeklySession('s1', changed, from: from, to: to),
+        throwsException,
       );
       expect(first.sessions.single.weekday, DateTime.monday);
       expect(first.sessions.single.unavailableDates.containsKey(day), isTrue);
@@ -1614,7 +1474,6 @@ void main() {
           changed,
           from: from,
           to: to,
-          saveAnyway: true,
           clearUnavailableDates: true,
         ),
         isTrue,
@@ -1694,21 +1553,11 @@ void main() {
         preparationNotes: 'Review notes',
       );
       expect(
-        service.updateWeeklySession('s1', changed, from: from, to: to),
-        isFalse,
+        () => service.updateWeeklySession('s1', changed, from: from, to: to),
+        throwsException,
       );
       expect(first.sessions.single.weekday, DateTime.monday);
-      expect(
-        service.updateWeeklySession(
-          's1',
-          changed,
-          from: from,
-          to: to,
-          saveAnyway: true,
-        ),
-        isTrue,
-      );
-      expect(service.findConflicts(from, to), isNotEmpty);
+      expect(service.findConflicts(from, to), isEmpty);
       expect(
         () => service.updateWeeklySession(
           's1',
@@ -1777,7 +1626,7 @@ void main() {
         ),
         throwsException,
       );
-      expect(first.sessions.single.weekday, DateTime.tuesday);
+      expect(first.sessions.single.weekday, DateTime.monday);
     });
 
     test(
@@ -1834,16 +1683,6 @@ void main() {
           from: from,
           to: to,
         );
-        expect(
-          service.endWeeklySession(
-            's1',
-            'w1',
-            DateTime(2026, 11, 30),
-            confirmed: false,
-          ),
-          isFalse,
-        );
-        expect(first.sessions.first.recurrenceEndDate, isNull);
         expect(
           service.endWeeklySession('s1', 'w1', DateTime(2026, 11, 30)),
           isTrue,
@@ -1955,18 +1794,6 @@ void main() {
       courseService.addCourse(id: 'c2', scheduleId: second.id, name: 'Database Systems');
 
       expect(
-        service.updateSchedule(
-          's1',
-          from: from,
-          to: to,
-          name: 'Changed',
-          startDate: from,
-          endDate: to,
-          confirmed: false,
-        ),
-        isFalse,
-      );
-      expect(
         () => service.updateSchedule(
           's1',
           from: from,
@@ -1988,7 +1815,7 @@ void main() {
         throwsException,
       );
       expect(
-        () => service.previewUpdateSchedule(
+        () => service.updateSchedule(
           'missing',
           from: from,
           to: to,

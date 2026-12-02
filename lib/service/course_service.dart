@@ -76,47 +76,28 @@ class CourseService {
     return true;
   }
 
-  List<String> previewMoveCourse(
+  bool moveCourse(
     String courseId,
     String targetScheduleId, {
     required DateTime from,
     required DateTime to,
   }) {
     final course = _getCourse(courseId);
-    _getOwner(courseId);
+    final owner = _getOwner(courseId);
     final target = _getSchedule(targetScheduleId);
     _validateName(target, course.name, excludingId: courseId);
+
     final timetableService = TimetableService(
       schedules: schedules,
       courses: courses,
     );
-    return timetableService.previewCourseMove(
+    timetableService.checkCourseMoveConflicts(
       courseId,
       targetScheduleId,
       from,
       to,
     );
-  }
 
-  bool moveCourse(
-    String courseId,
-    String targetScheduleId, {
-    required DateTime from,
-    required DateTime to,
-    bool confirmed = true,
-    bool saveAnyway = false,
-  }) {
-    final warnings = previewMoveCourse(
-      courseId,
-      targetScheduleId,
-      from: from,
-      to: to,
-    );
-    if (!confirmed || (warnings.isNotEmpty && !saveAnyway)) {
-      return false;
-    }
-    final owner = _getOwner(courseId);
-    final target = _getSchedule(targetScheduleId);
     if (owner == target) {
       return true;
     }

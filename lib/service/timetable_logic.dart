@@ -311,7 +311,7 @@ class TimetableLogic {
     return result;
   }
 
-  List<String> previewConflicts(
+  List<String> findSessionWarnings(
     ClassSchedule schedule,
     ClassSession session,
     DateTime from,
@@ -340,7 +340,7 @@ class TimetableLogic {
     return warnings;
   }
 
-  List<String> previewScheduleUpdate(
+  void ensureNoScheduleConflicts(
     ClassSchedule current,
     ClassSchedule proposed,
     DateTime from,
@@ -349,7 +349,6 @@ class TimetableLogic {
     validateSchedule(proposed);
     validateRange(from, to);
 
-    final warnings = <String>[];
     final proposedOccurrences = <ClassOccurrence>[];
     for (final session in current.sessions) {
       validateSession(current, session, replacingId: session.id);
@@ -358,7 +357,7 @@ class TimetableLogic {
       );
       if (session.type == ClassSessionType.makeup &&
           !insideSchedule(proposed, session.date!)) {
-        warnings.add(
+        throw Exception(
           'Makeup ${session.id} will be outside the timetable dates.',
         );
       }
@@ -369,23 +368,22 @@ class TimetableLogic {
       final occurrence = proposedOccurrences[i];
       for (final other in existing) {
         if (other.scheduleId != current.id && overlaps(occurrence, other)) {
-          warnings.add(
+          throw Exception(
             'Session ${occurrence.sessionId} overlaps ${other.sessionId} at ${occurrence.start}.',
           );
         }
       }
       for (int j = i + 1; j < proposedOccurrences.length; j++) {
         if (overlaps(occurrence, proposedOccurrences[j])) {
-          warnings.add(
+          throw Exception(
             'Sessions ${occurrence.sessionId} and ${proposedOccurrences[j].sessionId} overlap.',
           );
         }
       }
     }
-    return warnings;
   }
 
-  List<String> previewCourseMove(
+  void ensureNoCourseMoveConflicts(
     String courseId,
     String targetId,
     DateTime from,
@@ -406,23 +404,15 @@ class TimetableLogic {
     }
     validateRange(from, to);
 
-    final warnings = <String>[];
     final existing = allOccurrences(from, to);
     final movedOccurrences = <ClassOccurrence>[];
     for (final session in owner.sessions) {
       if (session.courseId != courseId) {
         continue;
       }
-      if (owner != target &&
-          (dateOnly(owner.startDate) != dateOnly(target.startDate) ||
-              owner.endDate != target.endDate)) {
-        warnings.add(
-          'Session ${session.id} will use the destination timetable dates.',
-        );
-      }
       if (session.type == ClassSessionType.makeup &&
           !insideSchedule(target, session.date!)) {
-        warnings.add(
+        throw Exception(
           'Makeup ${session.id} is outside the destination timetable dates.',
         );
       }
@@ -430,7 +420,7 @@ class TimetableLogic {
         movedOccurrences.add(proposed);
         for (final other in existing) {
           if (other.courseId != courseId && overlaps(proposed, other)) {
-            warnings.add(
+            throw Exception(
               'Session ${session.id} overlaps ${other.sessionId} at ${proposed.start}.',
             );
           }
@@ -440,13 +430,12 @@ class TimetableLogic {
     for (int i = 0; i < movedOccurrences.length; i++) {
       for (int j = i + 1; j < movedOccurrences.length; j++) {
         if (overlaps(movedOccurrences[i], movedOccurrences[j])) {
-          warnings.add(
+          throw Exception(
             'Moved sessions ${movedOccurrences[i].sessionId} and ${movedOccurrences[j].sessionId} overlap.',
           );
         }
       }
     }
-    return warnings;
   }
 
   void addUnavailableOccurrences(
