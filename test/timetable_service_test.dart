@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:romlek/model/class_schedule.dart';
 import 'package:romlek/model/class_session.dart';
+import 'package:romlek/service/course_service.dart';
+import 'package:romlek/service/timetable_service.dart';
 
 void main() {
   final from = DateTime(2026, 11, 19);

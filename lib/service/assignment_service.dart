@@ -141,7 +141,12 @@ class AssignmentService {
       return assignment.subjectName;
     }
     _validateCourse(courseId);
-    return courses.firstWhere((course) => course.id == courseId).name;
+    for (final course in courses) {
+      if (course.id == courseId) {
+        return course.name;
+      }
+    }
+    throw Exception('Course not found.');
   }
 
   String? _subjectName(String? courseId, String? subjectName){

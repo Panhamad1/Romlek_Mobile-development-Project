@@ -3,6 +3,8 @@ import '../model/assessment.dart';
 import '../model/class_schedule.dart';
 import 'assignment_service.dart';
 import 'assessment_service.dart';
+import 'timetable_logic.dart';
+import 'timetable_service.dart';
 
 class CalendarItem {
   final DateTime dateTime;

@@ -1,10 +1,4 @@
-import 'assignment.dart';
-import 'assessment.dart';
-import 'course.dart';
 import 'class_session.dart';
-
-part '../service/course_service_part.dart';
-part '../service/timetable_service_part.dart';
 
 class ClassSchedule {
   final String id;
@@ -13,11 +7,13 @@ class ClassSchedule {
   DateTime startDate;
   DateTime? endDate;
   final List<String> _courseIds = [];
-  List<String> get courseIds => List.unmodifiable(_courseIds);
   final List<ClassSession> _sessions = [];
+
+  List<String> get courseIds => List.unmodifiable(_courseIds);
+
   List<ClassSession> get sessions {
     final result = <ClassSession>[];
-    for(final session in _sessions){
+    for (final session in _sessions) {
       result.add(session.copy());
     }
     return List.unmodifiable(result);
@@ -30,4 +26,63 @@ class ClassSchedule {
     this.schoolName,
     this.endDate,
   });
+
+  bool hasCourseId(String courseId) {
+    return _courseIds.contains(courseId);
+  }
+
+  void addCourseId(String courseId) {
+    _courseIds.add(courseId);
+  }
+
+  void removeCourseId(String courseId) {
+    _courseIds.remove(courseId);
+  }
+
+  void clearCourseIds() {
+    _courseIds.clear();
+  }
+
+  void addSession(ClassSession session) {
+    _sessions.add(session);
+  }
+
+  void removeSession(String sessionId) {
+    for (int i = _sessions.length - 1; i >= 0; i--) {
+      if (_sessions[i].id == sessionId) {
+        _sessions.removeAt(i);
+      }
+    }
+  }
+
+  void removeSessionsForCourse(String courseId) {
+    for (int i = _sessions.length - 1; i >= 0; i--) {
+      if (_sessions[i].courseId == courseId) {
+        _sessions.removeAt(i);
+      }
+    }
+  }
+
+  void clearSessions() {
+    _sessions.clear();
+  }
+
+  ClassSession? findSession(String sessionId) {
+    for (final session in _sessions) {
+      if (session.id == sessionId) {
+        return session;
+      }
+    }
+    return null;
+  }
+
+  List<ClassSession> getSessionsForCourse(String courseId) {
+    final result = <ClassSession>[];
+    for (final session in _sessions) {
+      if (session.courseId == courseId) {
+        result.add(session);
+      }
+    }
+    return result;
+  }
 }
