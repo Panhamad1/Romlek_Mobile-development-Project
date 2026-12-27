@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+String studyTime(int minutes){
+  if(minutes < 60){
+    return '$minutes min';
+  }
+  return '${minutes ~/ 60}h ${minutes % 60}m';
+}
+
 class ProgressSection extends StatelessWidget {
   final String label;
   final String amount;

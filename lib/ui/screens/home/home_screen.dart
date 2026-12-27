@@ -3,11 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../model/course.dart';
+import '../../../model/study_session.dart';
 import '../../../model/task.dart';
 import '../../../service/course_service.dart';
+import '../../../service/study_service.dart';
 import '../../../service/task_service.dart';
+import '../study/study_form.dart';
 import '../../widgets/task_card.dart';
 import '../course/course_screen.dart';
+import '../study/study_screen.dart';
 import '../task_detail/task_detail_screen.dart';
 import '../task_form/task_form_screen.dart';
 import 'course_filter.dart';
@@ -17,8 +21,9 @@ enum AppTab { home, courses, study, completed }
 class HomeScreen extends StatefulWidget {
   final CourseService courses;
   final TaskService tasks;
+  final StudyService study;
 
-  const HomeScreen({super.key, required this.courses, required this.tasks});
+  const HomeScreen({super.key, required this.study, required this.courses, required this.tasks});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -51,6 +56,20 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> logStudy(Course course, {StudySession? session}) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (context) => SafeArea(
+        child: StudyForm(service: widget.study, course: course, session: session),
+      ),
+    );
+    if(saved == true){
+      refresh();
+    }
+  }
+
   Future<void> add() async {
     final courses = widget.courses.courses;
     if(tab == AppTab.courses || courses.isEmpty){
@@ -59,6 +78,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if(tab == AppTab.courses || courses.isEmpty || !mounted){
         return;
       }
+    }
+    if(tab == AppTab.study){
+      await logStudy(courses.first);
+      return;
     }
     final saved = await Navigator.push(
       context,
@@ -138,9 +161,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('No pending tasks'),
+          Text('Start with a course', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 6),
-          const Text('Create a course to add your first task.'),
+          const Text('Then add your first task.'),
           const SizedBox(height: 20),
           FilledButton(onPressed: add, child: const Text('Create course')),
         ],
@@ -177,7 +200,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if(tab == AppTab.courses){
       return CourseScreen(
         service: widget.courses,
+        study: widget.study,
         refresh: refresh,
+        logStudy: (course) => logStudy(course),
         viewTasks: (course) => setState((){
           filter = course;
           tab = AppTab.home;
@@ -185,7 +210,11 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
     if(tab == AppTab.study){
-      return const Center(child: Text('No study sessions yet.'));
+      return StudyScreen(
+        service: widget.study,
+        refresh: refresh,
+        edit: (session) => logStudy(widget.study.courseOf(session), session: session),
+      );
     }
     return taskList();
   }
@@ -210,6 +239,7 @@ class _HomeScreenState extends State<HomeScreen> {
       label = 'Add course';
     } else if(tab == AppTab.study){
       title = 'Study tracker';
+      label = widget.courses.courses.isEmpty ? 'Create course' : 'Log study';
     } else {
       title = 'Completed';
     }

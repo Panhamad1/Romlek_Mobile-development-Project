@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'ui/screens/home/home_screen.dart';
 import 'service/course_service.dart';
 import 'service/task_service.dart';
+import 'service/study_service.dart';
 
 void main(){
   runApp(MyApp());
@@ -21,6 +22,7 @@ class MyApp extends StatelessWidget {
       home: HomeScreen(
         courses: courseService,
         tasks: TaskService(courseService.courses),
+        study: StudyService(courseService.courses),
       ),
     );
   }

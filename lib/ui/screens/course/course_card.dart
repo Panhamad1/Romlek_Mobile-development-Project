@@ -8,9 +8,11 @@ class CourseCard extends StatelessWidget {
   final int completed;
   final int progress;
   final int overdue;
+  final int minutes;
   final VoidCallback edit;
   final VoidCallback remove;
   final VoidCallback viewTasks;
+  final VoidCallback logStudy;
 
   const CourseCard({
     super.key,
@@ -18,9 +20,11 @@ class CourseCard extends StatelessWidget {
     required this.completed,
     required this.progress,
     required this.overdue,
+    required this.minutes,
     required this.edit,
     required this.remove,
     required this.viewTasks,
+    required this.logStudy,
   });
 
   @override
@@ -71,8 +75,16 @@ class CourseCard extends StatelessWidget {
                 ],
               ),
             ],
+            const SizedBox(height: 6),
+            Text('Study this week: ${studyTime(minutes)}'),
             const Divider(),
-            TextButton(onPressed: viewTasks, child: const Text('View tasks')),
+            Wrap(
+              spacing: 10,
+              children: [
+                TextButton(onPressed: viewTasks, child: const Text('View tasks')),
+                TextButton(onPressed: logStudy, child: const Text('Log study')),
+              ],
+            ),
           ],
         ),
       ),

@@ -4,6 +4,7 @@ import '../../../model/course.dart';
 import '../../../service/course_service.dart';
 import '../../widgets/dialogs.dart';
 import 'course_card.dart';
+import '../../../service/study_service.dart';
 
 Future<void> courseDialog(BuildContext context, CourseService service, {Course? course}){
   String title = 'Create course';
@@ -32,13 +33,17 @@ class CourseScreen extends StatelessWidget {
   final CourseService service;
   final VoidCallback refresh;
 
+  final StudyService study;
   final void Function(Course) viewTasks;
+  final void Function(Course) logStudy;
 
   const CourseScreen({
     super.key,
     required this.service,
     required this.refresh,
+    required this.study,
     required this.viewTasks,
+    required this.logStudy,
   });
 
   Future<void> remove(BuildContext context, Course course) async {
@@ -63,7 +68,7 @@ class CourseScreen extends StatelessWidget {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
-          child: Text('No courses yet', textAlign: TextAlign.center),
+          child: Text('Create a course to start adding tasks.', textAlign: TextAlign.center),
         ),
       );
     }
@@ -78,12 +83,14 @@ class CourseScreen extends StatelessWidget {
           completed: service.getCompletedCount(course),
           progress: service.getCourseProgress(course),
           overdue: service.getOverdueCount(course, now),
+          minutes: study.getCourseStudyMinutes(course, now),
           edit: () async {
             await courseDialog(context, service, course: course);
             refresh();
           },
           remove: () => remove(context, course),
           viewTasks: () => viewTasks(course),
+          logStudy: () => logStudy(course),
         );
       },
     );
