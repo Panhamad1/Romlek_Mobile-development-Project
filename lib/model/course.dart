@@ -1,26 +1,11 @@
+import 'study_session.dart';
+import 'task.dart';
+
 class Course {
   final String id;
-  String _name;
+  String name;
+  final List<Task> tasks = [];
+  final List<StudySession> studySessions = [];
 
-  Course({required this.id, required String name}) : _name = name.trim() {
-    if (id.trim() == '') {
-      throw Exception('Course ID must not be empty.');
-    }
-    if (_name == '') {
-      throw Exception('Course name must not be empty.');
-    }
-  }
-
-  String get name {
-    return _name;
-  }
-
-  void rename(String newName) {
-    newName = newName.trim();
-    if (newName.isEmpty) {
-      throw Exception('Course name must not be empty.');
-    }
-
-    _name = newName;
-  }
+  Course({required this.id, required this.name});
 }
