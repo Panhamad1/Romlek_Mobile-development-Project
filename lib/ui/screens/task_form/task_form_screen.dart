@@ -48,7 +48,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       lastDate: DateTime(2200),
     );
     if(value != null && mounted){
-      setState(() => date = value);
+      setState((){
+        date = value;
+      });
     }
   }
 
@@ -59,16 +61,24 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
       initialEntryMode: TimePickerEntryMode.inputOnly,
     );
     if(value != null && mounted){
-      setState(() => time = value);
+      setState((){
+        time = value;
+      });
     }
   }
 
   void editSubTask([int? index]){
+    String dialogTitle = 'Add subtask';
+    String initialName = '';
+    if(index != null){
+      dialogTitle = 'Edit subtask';
+      initialName = subTaskTitles[index];
+    }
     showDialog<void>(
       context: context,
       builder: (context) => NameDialog(
-        title: index == null ? 'Add subtask' : 'Edit subtask',
-        initialName: index == null ? '' : subTaskTitles[index],
+        title: dialogTitle,
+        initialName: initialName,
         onSave: (name){
           widget.service.validateSubTask(name);
           setState((){
@@ -87,28 +97,44 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
     if(!formKey.currentState!.validate()){
       return;
     }
-    if(date == null || time == null){
-      setState(() => error = 'Select a course, due date and time.');
+    final selectedCourse = course;
+    final day = date;
+    final clock = time;
+    if(selectedCourse == null || day == null || clock == null){
+      setState((){
+        error = 'Select a course, due date and time.';
+      });
       return;
     }
-    final due = DateTime(date!.year, date!.month, date!.day, time!.hour, time!.minute);
+    final due = DateTime(day.year, day.month, day.day, clock.hour, clock.minute);
     final task = widget.task;
     if(task == null){
       widget.service.addTask(
-        course!,
+        selectedCourse,
         title,
         due,
         description: description,
         subTaskTitles: subTaskTitles,
       );
     } else {
-      widget.service.updateTask(task, course!, title, due, description: description);
+      widget.service.updateTask(task, selectedCourse, title, due, description: description);
     }
-    Navigator.pop(context, course);
+    Navigator.pop(context, selectedCourse);
   }
 
   @override
   Widget build(BuildContext context){
+    final selectedDate = date;
+    final selectedTime = time;
+    String dateText = 'Select date';
+    String timeText = 'Select time';
+    if(selectedDate != null){
+      dateText = MaterialLocalizations.of(context).formatFullDate(selectedDate);
+    }
+    if(selectedTime != null){
+      timeText = selectedTime.format(context);
+    }
+
     return Scaffold(
       appBar: AppBar(title: Text(widget.task == null ? 'Add task' : 'Edit task')),
       body: Form(
@@ -141,18 +167,14 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                   children: [
                     ListTile(
                       title: const Text('Due date'),
-                      subtitle: Text(
-                        date == null
-                            ? 'Select date'
-                            : MaterialLocalizations.of(context).formatFullDate(date!),
-                      ),
-                      trailing: const Icon(Icons.calendar_today_outlined, size: 20),
+                      subtitle: Text(dateText),
+                      trailing: const Icon(Icons.calendar_today_outlined),
                       onTap: chooseDate,
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    const Divider(height: 1),
                     ListTile(
                       title: const Text('Due time'),
-                      subtitle: Text(time == null ? 'Select time' : time!.format(context)),
+                      subtitle: Text(timeText),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: chooseTime,
                     ),
@@ -177,7 +199,11 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     trailing: IconButton(
                       tooltip: 'Remove subtask',
                       icon: const Icon(Icons.close),
-                      onPressed: () => setState(() => subTaskTitles.removeAt(i)),
+                      onPressed: (){
+                        setState((){
+                          subTaskTitles.removeAt(i);
+                        });
+                      },
                     ),
                   ),
                 TextButton.icon(
