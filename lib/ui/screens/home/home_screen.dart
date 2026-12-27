@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../service/course_service.dart';
+import '../course/course_screen.dart';
+
 enum AppTab { home, courses, study, completed }
 
 class HomeScreen extends StatefulWidget {
@@ -12,12 +15,25 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   AppTab tab = AppTab.home;
 
+  final courses = CourseService();
+
+  void refresh(){
+    if(mounted){
+      setState((){});
+    }
+  }
+
+  Future<void> addCourse() async {
+    await courseDialog(context, courses);
+    refresh();
+  }
+
   Widget currentScreen(){
     switch(tab){
       case AppTab.home:
         return const Text('No pending tasks');
       case AppTab.courses:
-        return const Text('No courses yet');
+        return CourseScreen(service: courses, refresh: refresh);
       case AppTab.study:
         return const Text('No study sessions yet.');
       case AppTab.completed:
@@ -29,6 +45,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context){
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          if(tab == AppTab.courses)
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: FilledButton.icon(
+                onPressed: addCourse,
+                icon: const Icon(Icons.add, size: 20),
+                label: const Text('Add course'),
+              ),
+            ),
+        ],
         title: Text(['Romlek', 'Courses', 'Study tracker', 'Completed'][tab.index]),
       ),
       body: Center(child: currentScreen()),
