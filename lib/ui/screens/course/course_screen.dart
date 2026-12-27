@@ -32,11 +32,13 @@ class CourseScreen extends StatelessWidget {
   final CourseService service;
   final VoidCallback refresh;
 
+  final void Function(Course) viewTasks;
 
   const CourseScreen({
     super.key,
     required this.service,
     required this.refresh,
+    required this.viewTasks,
   });
 
   Future<void> remove(BuildContext context, Course course) async {
@@ -65,6 +67,7 @@ class CourseScreen extends StatelessWidget {
         ),
       );
     }
+    final now = DateTime.now();
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       itemCount: service.courses.length,
@@ -72,11 +75,15 @@ class CourseScreen extends StatelessWidget {
         final course = service.courses[index];
         return CourseCard(
           course: course,
+          completed: service.getCompletedCount(course),
+          progress: service.getCourseProgress(course),
+          overdue: service.getOverdueCount(course, now),
           edit: () async {
             await courseDialog(context, service, course: course);
             refresh();
           },
           remove: () => remove(context, course),
+          viewTasks: () => viewTasks(course),
         );
       },
     );

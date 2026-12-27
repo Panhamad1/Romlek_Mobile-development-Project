@@ -8,6 +8,7 @@ import '../../../service/course_service.dart';
 import '../../../service/task_service.dart';
 import '../../widgets/task_card.dart';
 import '../course/course_screen.dart';
+import '../task_detail/task_detail_screen.dart';
 import '../task_form/task_form_screen.dart';
 import 'course_filter.dart';
 
@@ -75,27 +76,59 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> open(Task task) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (context) => TaskDetailScreen(service: widget.tasks, task: task),
+      ),
+    );
+    refresh();
+  }
+
   Widget taskList(){
     final courses = widget.courses.courses;
-    if(courses.isEmpty){
+    if(courses.isEmpty && tab == AppTab.home){
       return buildFirstCoursePrompt();
     }
     final pending = widget.tasks.getTasks(completed: false, filter: filter);
-    final headings = ['Overdue', 'Due today', 'Upcoming'];
+    final completed = widget.tasks.getTasks(completed: true, filter: filter);
+    final text = Theme.of(context).textTheme;
+    final showPending = tab == AppTab.home;
+    final tasks = showPending ? pending : completed;
+    final headings = showPending
+        ? ['Overdue', 'Due today', 'Upcoming']
+        : ['On time', 'Completed late'];
     final now = DateTime.now();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
-        Text('${pending.length} pending'),
-        CourseFilter(
-          courses: courses,
-          selectedCourse: filter,
-          onChanged: (course) => setState(() => filter = course),
+        Wrap(
+          spacing: 20,
+          runSpacing: 6,
+          children: [
+            Text('${pending.length} pending'),
+            Text('${completed.length} completed'),
+          ],
         ),
-        if(pending.isEmpty) const Text('No pending tasks'),
+        const SizedBox(height: 12),
+        if(courses.isNotEmpty)
+          CourseFilter(
+            courses: courses,
+            selectedCourse: filter,
+            onChanged: (course) => setState(() => filter = course),
+          ),
+        if(tasks.isEmpty)
+          Column(
+            children: [
+              const SizedBox(height: 24),
+              Text(showPending ? 'No pending tasks' : 'No completed tasks', style: text.titleMedium),
+              Text(showPending ? 'New tasks will appear here.' : 'Finish a task to see it here.'),
+            ],
+          ),
         for (final heading in headings)
-          buildTaskSection(heading, widget.tasks.getTasksByStatus(pending, heading, now)),
+          buildTaskSection(heading, widget.tasks.getTasksByStatus(tasks, heading, now)),
       ],
     );
   }
@@ -134,6 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
             task: task,
             courseName: widget.tasks.courseOf(task).name,
             progress: widget.tasks.getProgress(task),
+            onTap: () => open(task),
           ),
       ],
     );
@@ -141,13 +175,17 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget currentScreen(){
     if(tab == AppTab.courses){
-      return CourseScreen(service: widget.courses, refresh: refresh);
+      return CourseScreen(
+        service: widget.courses,
+        refresh: refresh,
+        viewTasks: (course) => setState((){
+          filter = course;
+          tab = AppTab.home;
+        }),
+      );
     }
     if(tab == AppTab.study){
       return const Center(child: Text('No study sessions yet.'));
-    }
-    if(tab == AppTab.completed){
-      return const Center(child: Text('No completed tasks'));
     }
     return taskList();
   }

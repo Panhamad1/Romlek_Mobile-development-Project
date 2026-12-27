@@ -55,7 +55,6 @@ class _NameDialogState extends State<NameDialog> {
     return AlertDialog(
       scrollable: true,
       title: Text(widget.title),
-      contentPadding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
       content: TextFormField(
         autofocus: true,
         initialValue: widget.initialName,

@@ -1,25 +1,33 @@
 import 'package:flutter/material.dart';
 
 import '../../../model/course.dart';
+import '../../widgets/progress_section.dart';
 
 class CourseCard extends StatelessWidget {
   final Course course;
+  final int completed;
+  final int progress;
+  final int overdue;
   final VoidCallback edit;
   final VoidCallback remove;
+  final VoidCallback viewTasks;
 
   const CourseCard({
     super.key,
     required this.course,
+    required this.completed,
+    required this.progress,
+    required this.overdue,
     required this.edit,
     required this.remove,
+    required this.viewTasks,
   });
 
   @override
   Widget build(BuildContext context){
     return Card(
-      margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+        padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -42,7 +50,29 @@ class CourseCard extends StatelessWidget {
                 ),
               ],
             ),
-            if(course.tasks.isEmpty) const Text('No tasks yet'),
+            if(course.tasks.isEmpty)
+              const Text('No tasks yet')
+            else ...[
+              ProgressSection(
+                label: '$completed of ${course.tasks.length} completed',
+                amount: '$progress%',
+                progress: progress / 100,
+              ),
+              Wrap(
+                spacing: 16,
+                children: [
+                  Text('${course.tasks.length - completed} pending'),
+                  Text(
+                    '$overdue overdue',
+                    style: TextStyle(
+                      color: overdue > 0 ? Theme.of(context).colorScheme.error : null,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const Divider(),
+            TextButton(onPressed: viewTasks, child: const Text('View tasks')),
           ],
         ),
       ),
